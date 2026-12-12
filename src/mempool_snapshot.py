@@ -24,14 +24,13 @@ class Snapshot:
         try:
             if time.monotonic()>=self.until:self.ident=None;self.rows=[]
         finally:self.lock.release()
-    def call(self,value,fetch,before_capture=None):
+    def call(self,value,fetch):
         query=params(value);raw=None
         # Refuse overlapping captures rather than filling the protected cgroup.
         if not self.lock.acquire(blocking=False):raise PublicDataFailure('mempool_busy','A mempool snapshot capture is already running. Retry this read-only request after it finishes.')
         try:
             if time.monotonic()>=self.until:self.ident=None;self.rows=[]
             if query is None:
-                if before_capture is not None: before_capture()
                 started=time.monotonic()
                 self.ident=None;self.rows=[] # A failed replacement cannot masquerade as the requested new capture.
                 raw=fetch()

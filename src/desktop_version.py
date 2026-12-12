@@ -1,7 +1,7 @@
 """Authoritative Desktop package version and derived local display labels."""
 import re
 
-PACKAGE_VERSION = '1.0.0~dev45'
+PACKAGE_VERSION = '1.0.0~dev46'
 _release = re.fullmatch(r'([1-9][0-9]*)\.[0-9]+\.[0-9]+~dev([1-9][0-9]*)', PACKAGE_VERSION)
 if not _release:
     raise ValueError('Use a version in the form major.minor.patch~devbuild for Wallaby Wallet Desktop.')

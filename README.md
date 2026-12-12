@@ -301,3 +301,11 @@ pages. Diagnostic exports include a rate-limited entry for this condition and
 changes in the service's OOM kill counter when available. These diagnostics
 do not include transaction contents or credentials. Server Build 57 remains
 compatible and is unchanged.
+
+### Desktop Build 46
+
+Mempool lookups continue normally even when memory is low. The Desktop notes
+significant memory pressure or growth around fresh full mempool captures
+(at most once an hour for ordinary pressure), and separately notes newly
+observed cgroup OOM kills. Measurements are numeric only. No wallet data
+or credentials are added to diagnostics. Server Build 57 is unchanged.

@@ -1,5 +1,6 @@
 """Numeric-only host/process memory evidence; never read process arguments or wallets."""
-import json,os,re,threading,time
+from contextlib import contextmanager
+import json,os,re,resource,threading,time
 from pathlib import Path
 MEM_KEYS={'MemTotal','MemAvailable','SwapTotal','SwapFree'}
 PROCESS_NAMES={'bitcoind':'core','bitcoin-qt':'core','ssh':'ssh','QtWebEngineProc':'webengine'}
@@ -46,9 +47,7 @@ def host(proc=Path('/proc')):
     return out
 
 
-# A verbose Core snapshot can allocate on both sides of loopback. Avoid
-# starting it on an already starved host; normal RPCs and existing pages
-# remain available. MemAvailable already accounts for reclaimable caches.
+# Memory thresholds are for reporting only; never gate RPCs or captures.
 MIB = 1024
 HOST_RESERVE_KIB = 384 * MIB
 GROUP_RESERVE_KIB = 128 * MIB
@@ -85,8 +84,8 @@ def headroom(proc=Path('/proc'), cgroups=Path('/sys/fs/cgroup')):
         try:
             for line in _read_small(group/'memory.events', 1024).splitlines():
                 key, _, value = line.partition(' ')
-                if key == 'oom_kill' and value.isdecimal():
-                    result['group_oom_kill'] = int(value)
+                if key in ('oom', 'oom_kill', 'high', 'max') and value.isdecimal():
+                    result['group_'+key] = int(value)
         except OSError:
             pass
     except OSError:
@@ -111,13 +110,58 @@ class MemoryWatch:
             self.last = now
         event('memory.pressure', json.dumps({'reason': 'cgroup_oom_kill' if new_kill else reason, **values}, sort_keys=True))
 
-    def guard(self):
-        values = headroom()
-        low = (values.get('host_available_kib', HOST_RESERVE_KIB) < HOST_RESERVE_KIB
-               or values.get('group_available_kib', GROUP_RESERVE_KIB) < GROUP_RESERVE_KIB)
-        self.report(values, 'mempool_capture_deferred', force=low)
-        if low:
-            from agent_rpc import PublicDataFailure
-            raise PublicDataFailure('mempool_memory_pressure', 'Mempool capture deferred due to low available memory.')
-
 WATCH = MemoryWatch()
+
+def capture_sample():
+    values = headroom()
+    try:
+        fields = _read_small(Path('/proc/self/statm'), 128).split()
+        values['process_rss_kib'] = int(fields[1])*os.sysconf('SC_PAGE_SIZE')//1024
+    except (OSError, ValueError, IndexError):
+        pass
+    values['process_peak_rss_kib'] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return values
+
+def safe_sample():
+    try: return capture_sample()
+    except Exception: return {}
+
+def low(values):
+    return (values.get('host_available_kib', HOST_RESERVE_KIB) < HOST_RESERVE_KIB
+            or values.get('group_available_kib', GROUP_RESERVE_KIB) < GROUP_RESERVE_KIB)
+
+def delta(before, after, key):
+    return after[key]-before[key] if key in before and key in after else 0
+
+@contextmanager
+def capture_evidence(enabled):
+    stats = {}
+    if not enabled:
+        yield stats
+        return
+    start = time.monotonic()
+    before = safe_sample()
+    try:
+        # Persist the pre-capture warning before starting the allocation; a
+        # process killed during a capture cannot produce an after sample.
+        if low(before):
+            WATCH.report(before, 'mempool_capture_started_under_pressure', force=True)
+    except Exception:
+        pass
+    try:
+        yield stats
+    finally:
+        try:
+            after = safe_sample()
+            growth = delta(before, after, 'process_rss_kib')
+            peak_growth = delta(before, after, 'process_peak_rss_kib')
+            available_drop = -delta(before, after, 'host_available_kib')
+            new_pressure = low(after) and not low(before)
+            significant = (new_pressure or max(growth,peak_growth)>=128*MIB
+                           or available_drop>=256*MIB)
+            evidence = {**after, **stats, 'elapsed_ms':round((time.monotonic()-start)*1000),
+                        'rss_change_kib':growth, 'peak_rss_change_kib':peak_growth,
+                        'host_available_drop_kib':available_drop}
+            WATCH.report(evidence, 'mempool_capture_memory_change', force=significant)
+        except Exception:
+            pass

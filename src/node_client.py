@@ -1,5 +1,5 @@
 """Wallet Server Agent v1 protocol: separate heartbeat, poll and RPC execution loops."""
-PROCESS_BUILD='2.0.0~dev143'
+PROCESS_BUILD='2.0.0~dev144'
 from collections import deque
 import base64, concurrent.futures, http.client, json, os, re, socket, threading, time, uuid
 from decimal import Decimal
@@ -36,7 +36,7 @@ def exchange_http_reason(data):
     return {'Unsupported Agent capabilities.':'capabilities','Update Wallaby Agent to V2 Development Build 13 or later.':'agent_version','Resolve the node identity conflict first.':'identity_conflict','Connection expired. Register again.':'session_expired','No terminal signing denial proof for the pinned device.':'terminal_decline_unpinned'}.get(value.get('error')) if isinstance(value.get('error'),str) else None
 
 def http_json(port,path,body=None,token=None,timeout=30,auth=None,response_limit=LIMIT):
-    headers={'Content-Type':'application/json','X-Wallaby-Agent':'1','X-Wallaby-Agent-Version':'2.0.0~dev143','X-Wallaby-Application':'wallet-desktop','X-Wallaby-Application-Version':PACKAGE_VERSION}
+    headers={'Content-Type':'application/json','X-Wallaby-Agent':'1','X-Wallaby-Agent-Version':'2.0.0~dev144','X-Wallaby-Application':'wallet-desktop','X-Wallaby-Application-Version':PACKAGE_VERSION}
     if token:headers['Authorization']='Bearer '+token
     if auth:headers['Authorization']='Basic '+base64.b64encode(auth.encode()).decode()
     raw=None if body is None else json.dumps(body,allow_nan=False,separators=(',',':')).encode()
@@ -110,10 +110,14 @@ class Core:
         if method=='wallaby_mempool_snapshot':
             if wallet is not None:raise ValueError('Mempool snapshots do not use wallet endpoints.')
             from mempool_stream import fetch
-            from memory_diagnostics import WATCH
             def capture():return fetch(self.config['rpc_port'],ident,cookie,timeout)
             try:
-                value=self.mempool.call(params,capture,WATCH.guard);value,_=clean_json(value,MAX_RESULT_BYTES);return {'result':value}
+                from memory_diagnostics import capture_evidence
+                with capture_evidence(params in ([], {})) as stats:
+                    value=self.mempool.call(params,capture)
+                    stats['entries']=value['total']
+                    value,_=clean_json(value,MAX_RESULT_BYTES)
+                    return {'result':value}
             except Exception as error:raise describe('rpc',error) from None
         path='/' if wallet is None else '/wallet/'+quote(wallet,safe='')
         try:response=http_json(self.config['rpc_port'],path,{'jsonrpc':'2.0','id':ident,'method':method,'params':params},timeout=timeout,auth=cookie)
