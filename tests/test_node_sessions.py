@@ -41,6 +41,50 @@ class SessionHandover(unittest.TestCase):
    from wallet_ops import rpc
    self.assertEqual(rpc(core.core,'getblockcount'),0)
 
+class DesktopRegistration(unittest.TestCase):
+ until=SessionHandover.until
+ def test_failed_warmup_releases_controller_and_same_node_reconnects(self):
+  from test_worker_startup import Process
+  from regtest_support import Regtest
+  from protected_node import ProtectedNode
+  from diagnostics import ConnectionFailure
+  with tempfile.TemporaryDirectory() as folder,ExitStack() as stack:
+   root=Path(folder);stack.addCleanup=stack.callback
+   server=Process(stack,root,'server',os.environ['WALLABY_SERVER_SOURCE'],root/'server')
+   core=Regtest();stack.callback(core.close);port=server.initial['port']
+   source=os.environ.get('WALLABY_STARTUP_AGENT_SOURCE',str(Path(__file__).resolve().parents[1]/'src'))
+   agent=Process(stack,root,'agent-desktop',source,root/'agent',core.core.config['cookie'],core.core.config['rpc_port'],port,'wallet-laptop','02:85:00:00:00:02')
+   def ipc(method,*args,**kwargs):
+    if method=='ui.open':return {}
+    return agent.call(op='node_control',method=method,args=list(args))
+   with patch('secure_bridge.ensure_running'),patch('protected_node.call',side_effect=ipc):
+    first=ProtectedNode({},port,threading.Event(),lambda *_:None)
+    with self.assertRaises(ConnectionFailure) as warmup:first.run()
+    self.assertEqual(warmup.exception.code,'warming_up')
+   self.assertEqual(server.call(op='identity_status')['connections'],0)
+   self.until(lambda:not agent.call(op='node_liveness')['alive'])
+   agent.call(op='finish_warmup')
+   owner='a'*32
+   def start():
+    return agent.call(op='node_control',method='node.start',args=[port,owner])['session']
+   def connection():
+    return server.call(op='identity_status')
+   gen=start()
+   self.until(lambda:agent.call(op='node_liveness')['node']['color']=='green')
+   first_session=connection()['sessions']
+   self.assertEqual(len(first_session),1)
+   first_node=server.call(op='status')['nodes']['wallet-laptop']['id']
+   self.until(lambda:server.call(op='live_heartbeats')>0)
+   self.assertEqual(connection()['sessions'],first_session)
+   # Withdraw the registered session through the genuine scoped stop path.
+   agent.call(op='node_control',method='node.stop',args=[gen,owner])
+   self.until(lambda:not agent.call(op='node_liveness')['alive'] and connection()['connections']==0)
+   self.assertNotEqual(start(),gen)
+   self.until(lambda:agent.call(op='node_liveness')['node']['color']=='green')
+   self.assertEqual(connection()['connections'],1)
+   self.assertNotEqual(connection()['sessions'],first_session)
+   self.assertEqual(server.call(op='status')['nodes']['wallet-laptop']['id'],first_node)
+
 class OwnershipGuards(unittest.TestCase):
  def test_duplicate_runtime_service_cannot_acquire_the_same_lock(self):
   from node_control import runtime_owner

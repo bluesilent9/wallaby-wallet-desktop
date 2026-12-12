@@ -83,4 +83,39 @@ class RealCoreVault(unittest.TestCase):
   r=self.build();proposal={'kind':'sign_psbt_partial','request_id':'a'*64,'wallet':self.source,'chain':'regtest','psbt':r['psbt']};self.store.receive(proposal);key=digest(proposal);self.ops.prepare_request(key)
   with self.assertRaises(ValueError):self.ops.sign(key,'incorrect-password','partial',fee_ack=True)
   self.assertEqual(self.store.read()['pending'][key]['state'],'pending');self.assertEqual(rpc(self.c,'getwalletinfo',[],self.source)['unlocked_until'],0)
-  self.ops.prepare_request(key);out=self.ops.sign(key,'regtest-password','partial',fee_ack=True);self.assertTrue(out['queued']);self.assertTrue(any(i['kind']=='partial_sign_result' for i in self.store.read()['outbox'].values()))
+  self.assertIn(key,self.ops.prepared);out=self.ops.sign(key,'regtest-password','partial',fee_ack=True);self.assertTrue(out['queued']);self.assertTrue(any(i['kind']=='partial_sign_result' for i in self.store.read()['outbox'].values()))
+
+ def test_single_signature_wrong_password_retry_keeps_original_deadline(self):
+  address=rpc(self.c,'getnewaddress',[],self.dest)
+  built=rpc(self.c,'walletcreatefundedpsbt',{'inputs':[],'outputs':[{address:'0.1'}],'options':{'fee_rate':'2'}},self.source)
+  proposal={'kind':'sign_psbt_partial','request_id':'b'*64,'wallet':self.source,'chain':'regtest','psbt':built['psbt']}
+  self.store.receive(proposal);key=digest(proposal);self.ops.prepare_request(key)
+  deadline=self.ops.prepared[key]['created_monotonic']
+  for _ in range(2):
+   with self.assertRaisesRegex(ValueError,'did not accept the passphrase'):self.ops.sign(key,'wrong','partial',True)
+   self.assertEqual(self.ops.prepared[key]['created_monotonic'],deadline)
+   self.assertEqual(self.store.read()['pending'][key]['state'],'pending')
+   self.assertFalse(self.store.read()['outbox'])
+   self.assertEqual(rpc(self.c,'getwalletinfo',[],self.source)['unlocked_until'],0)
+  out=self.ops.sign(key,'regtest-password','partial',True)
+  self.assertTrue(out['queued']);self.assertNotIn(key,self.ops.prepared)
+
+ def test_actual_expiry_still_refuses_signing_after_wrong_password(self):
+  r=self.build();proposal={'kind':'sign_psbt_partial','request_id':'c'*64,'wallet':self.source,'chain':'regtest','psbt':r['psbt']}
+  self.store.receive(proposal);key=digest(proposal);self.ops.prepare_request(key)
+  with self.assertRaisesRegex(ValueError,'did not accept the passphrase'):self.ops.sign(key,'wrong','partial',True)
+  self.ops.prepared[key]['created_monotonic']-=601
+  with self.assertRaisesRegex(ValueError,'ten-minute'):self.ops.sign(key,'regtest-password','partial',True)
+  self.assertFalse(self.store.read()['outbox']);self.assertEqual(self.store.read()['pending'][key]['state'],'pending')
+
+ def test_uncertain_signing_rpc_does_not_preserve_retry_authority(self):
+  r=self.build();proposal={'kind':'sign_psbt_partial','request_id':'d'*64,'wallet':self.source,'chain':'regtest','psbt':r['psbt']}
+  self.store.receive(proposal);key=digest(proposal);self.ops.prepare_request(key)
+  original=self.c.call
+  def fail(ident,method,params,wallet=None,timeout=30):
+   if method=='walletprocesspsbt' and isinstance(params,dict) and params.get('sign') is True:raise TimeoutError('fixture-only unknown signing outcome')
+   return original(ident,method,params,wallet,timeout)
+  with patch.object(self.c,'call',side_effect=fail):
+   with self.assertRaises(TimeoutError):self.ops.sign(key,'regtest-password','partial',True)
+  self.assertNotIn(key,self.ops.prepared);self.assertEqual(self.store.read()['pending'][key]['state'],'attempted')
+  self.assertFalse(self.store.read()['outbox']);self.assertEqual(rpc(self.c,'getwalletinfo',[],self.source)['unlocked_until'],0)

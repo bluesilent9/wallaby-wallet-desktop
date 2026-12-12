@@ -75,15 +75,25 @@ def proposal(p):
         validate_preview({k:p[k] for k in ('preview','public_key','signature')},fresh=False)
     elif kind in ('sign_psbt_partial','broadcast_transaction'):
         required={'kind','request_id','chain','psbt'}|({'wallet'} if kind=='sign_psbt_partial' else {'txid'})
-        allowed=required|{'output_policies'}|({'vault_intents'} if kind=='sign_psbt_partial' else set())
+        allowed=required|{'output_policies','desktop_workflow'}|({'vault_intents','desktop_review'} if kind=='sign_psbt_partial' else set())
         if not required<=set(p)<=allowed or not re.fullmatch('[0-9a-f]{64}',p['request_id']) or p['chain'] not in NETWORK:raise ValueError('Invalid transaction request.')
         psbt_text(p['psbt'])
+        if 'desktop_workflow' in p:
+            if p['chain']!='main' or 'desktop_review' in p:
+                raise ValueError('Invalid Desktop workflow network or duplicate proposal protocol.')
+            from desktop_workflow import local_binding
+            local_binding(p['desktop_workflow'],p['psbt'],kind)
         from policy_refresh import validate_output_policies
         validate_output_policies(p.get('output_policies',[]))
         if kind=='broadcast_transaction':
             if not re.fullmatch('[0-9a-f]{64}',p['txid']):raise ValueError('Invalid expected transaction ID.')
         else:
             if not isinstance(p['wallet'],str) or len(p['wallet'])>256 or any(ord(c)<32 for c in p['wallet']):raise ValueError('Invalid RPC wallet name.')
+            if 'desktop_review' in p:
+                if p['chain']!='main' or 'vault_intents' in p or 'output_policies' in p:
+                    raise ValueError('Desktop preparation supports ordinary mainnet transactions only.')
+                from desktop_transaction_preparation import signer_review
+                signer_review(p['desktop_review'])
             intents=p.get('vault_intents',[])
             if not isinstance(intents,list) or len(intents)>16:raise ValueError('Invalid vault intents.')
             for i in intents:

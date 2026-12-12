@@ -29,7 +29,7 @@ class ProtectedNode:
                     if not isinstance(message,str) or not 0<len(message)<=2048 or any(ord(c)<32 for c in message):message='Protected node session failed. Close and restart the protected workspace to load the updated diagnostics.'
                     raise ConnectionFailure('node','protected_session',message)
                 if result['color']=='green' and not opened:
-                    call('ui.open','authorise');opened=True
+                    call('ui.open','desktop');opened=True
                 self.stop.wait(2)
         except WorkspaceFailure as error:
             raise ConnectionFailure('workspace',error.code,str(error)) from None

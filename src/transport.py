@@ -61,7 +61,10 @@ class MasterConnection:
                 except (OSError,ValueError):pass
     def failure(self):
         if self.process and self.process.poll() is not None and self.error_thread:self.error_thread.join(timeout=.2)
-        error=ssh_failure(list(self.errors),0,self.process.poll() if self.process else None)
+        exit_code=self.process.poll() if self.process else None
+        error=ssh_failure(list(self.errors),0,exit_code)
+        from workflow_diagnostics import record
+        record('reconnect','refused',reason=error.code,exit_code=exit_code,quiet=True)
         if error.stage=='ssh_forward':return ConnectionFailure('ssh','transport','The authenticated server SSH connection closed.')
         return error
     def alive(self):
@@ -91,7 +94,11 @@ class Tunnel:
     def start(self):
         self.control=Path(master_info(self.root,self.config)['control'])
         try:
-            with socket.socket(socket.AF_INET6) as s:s.bind(('::1',self.port))
+            with socket.socket(socket.AF_INET6) as s:
+                # Match the reusable OpenSSH listener. A closed connection in
+                # TIME_WAIT must not be mistaken for an active listener.
+                if self.kind=='dashboard':s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+                s.bind(('::1',self.port))
         except OSError as error:
             if error.errno==errno.EADDRINUSE:raise ConnectionFailure('ssh_local','port_busy',f'Local IPv6 tunnel port {self.port} is already in use. Stop the conflicting listener or old tunnel.') from None
             raise

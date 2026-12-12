@@ -112,6 +112,7 @@ class Workspace:
                 from direct_peers import Direct
                 candidate=Peers(self.store)
                 candidate.wallet_bridge=Bridge(candidate,self.store);direct=Direct(candidate)
+                direct.always_connect=lambda:bool(getattr(self,'desktop_mode',False))
                 from block_download import Blocks
                 candidate.blocks=Blocks(candidate,self.store,self.ops.core)
                 from wallet_pull import Pull
@@ -224,14 +225,27 @@ class Workspace:
         if getattr(getattr(self,'archive_ops',None),'cancellations',None):self.archive_ops.cancellations.observe()
         saved=self.store.read()
         connected=self.node_status['color']=='green'
-        result={'recovery':self.recovery_state(),'connected':connected,'pending':[{'id':k,'kind':v['proposal']['kind'],'state':('staged' if getattr(self,'archive_ops',None) and self.archive_ops.jobs.get(k,{}).get('phase')=='queued' else v['state']),'wallet_name':__import__('approval_store').title(v['proposal']),'direction':v['proposal'].get('direction'),'rename_stage':v.get('rename_stage'),'rename_error_code':v.get('rename_error_code'),'replaces':sorted(original for original,row in saved['pending'].items() if row.get('cancel_requested')==k) if v['proposal']['kind']=='builder_cancel' else []} for k,v in saved['pending'].items() if (not v.get('withdrawn') or v['proposal']['kind']=='wallet_rename' and v['state']=='attempted') and not v.get('cancel_requested') and v['proposal']['kind']!='broadcast_transaction'],'denied':[{'id':k,'proposal':{'kind':v['proposal']['kind']},'wallet_name':v.get('wallet_name','')} for k,v in saved['denied'].items()],'sync':saved['sync'],'outbox_count':len(saved['outbox']),'transaction_deliveries':[{'id':key,'kind':row['kind'],'wallet':row.get('proposal',{}).get('wallet','Local node'),'state':row.get('delivery','queued'),'status':row.get('status'),'message':row.get('message',''),'txid':row.get('artifact_txid'),'at':row['at']} for key,row in sorted(saved['completed'].items(),key=lambda pair:pair[1].get('at',0),reverse=True) if row.get('kind') in ('sign_psbt_partial','broadcast_transaction') and row.get('outbox_id')][:16],'transfer':self.transfer.state(),'protected':{'running':True,'viewer':True,**enforce()},'burn':self.burn_state(),'archives':self.archives.state(),'exclusions':list(saved.get('sync_exclusions',{}).values()),'request_exclusions':list(saved.get('request_denials',{}).values()),'obsolete_sync_denials':__import__('extinct_sync').obsolete_denials(self.store),'identity':self.setup.own_identity(),'busy':self.busy(),'setups':[{'id':key,'name':v['proposal']['name'],'phase':v['phase'],'cancellation_id':saved.get('cancelled_setups',{}).get(key)} for key,v in self.setup.sessions.items() if v['phase']!='complete']}
+        if getattr(self,'desktop_mode',False):
+            try:self.ops.core.ready();connected=True
+            except Exception:connected=False
+        result={'recovery':self.recovery_state(),'connected':connected,'pending':[{'id':k,'kind':v['proposal']['kind'],'state':('staged' if getattr(self,'archive_ops',None) and self.archive_ops.jobs.get(k,{}).get('phase')=='queued' else v['state']),'wallet_name':__import__('approval_store').title(v['proposal']),'direction':v['proposal'].get('direction'),'rename_stage':v.get('rename_stage'),'rename_error_code':v.get('rename_error_code'),'replaces':sorted(original for original,row in saved['pending'].items() if row.get('cancel_requested')==k) if v['proposal']['kind']=='builder_cancel' else []} for k,v in saved['pending'].items() if (not v.get('withdrawn') or v['proposal']['kind']=='wallet_rename' and v['state']=='attempted') and not v.get('cancel_requested') and v['proposal']['kind']!='desktop_broadcast_raw_v1' and (v['proposal']['kind']!='broadcast_transaction' or 'desktop_workflow' in v['proposal'])],'denied':[{'id':k,'proposal':{'kind':v['proposal']['kind']},'wallet_name':v.get('wallet_name','')} for k,v in saved['denied'].items()],'sync':saved['sync'],'outbox_count':len(saved['outbox']),'transaction_deliveries':[{'id':key,'kind':row['kind'],'wallet':row.get('proposal',{}).get('wallet','Local node'),'state':row.get('delivery','queued'),'status':row.get('status'),'message':row.get('message',''),'txid':row.get('artifact_txid'),'at':row['at']} for key,row in sorted(saved['completed'].items(),key=lambda pair:pair[1].get('at',0),reverse=True) if row.get('kind') in ('sign_psbt_partial','broadcast_transaction') and row.get('outbox_id')][:16],'transfer':self.transfer.state(),'protected':{'running':True,'viewer':True,**enforce()},'burn':self.burn_state(),'archives':self.archives.state(),'exclusions':list(saved.get('sync_exclusions',{}).values()),'request_exclusions':list(saved.get('request_denials',{}).values()),'obsolete_sync_denials':__import__('extinct_sync').obsolete_denials(self.store),'identity':self.setup.own_identity(),'busy':self.busy(),'setups':[{'id':key,'name':v['proposal']['name'],'phase':v['phase'],'cancellation_id':saved.get('cancelled_setups',{}).get(key)} for key,v in self.setup.sessions.items() if v['phase']!='complete']}
         result['pending']=[r for r in result['pending'] if r['kind']!='wallet_transfer']+result['transfer']['receive_approvals']
         result['sidebar_counts']=__import__('sidebar_counts').counts(result,len(getattr(getattr(self,'peers',None),'pending',{})))
+        old={row['id']:row['state'] for row in getattr(self,'_state_snapshot',{}).get('pending',[])}
+        visible={row['id']:row['state'] for row in result['pending']}
+        for key,previous in old.items():
+            if previous!='pending' or visible.get(key)=='pending':
+                continue
+            proposal=(saved['pending'].get(key) or saved['completed'].get(key) or {}).get('proposal')
+            from workflow_diagnostics import approval_trace
+            reason='completed' if key in saved['completed'] else 'attempted' if visible.get(key)=='attempted' else 'withdrawn'
+            approval_trace(proposal,key,'poll','changed',reason=reason,quiet=True)
         self._state_snapshot=__import__('copy').deepcopy(result)
         return result
     def service_status(self):
         if getattr(getattr(self,'archive_ops',None),'cancellations',None):self.archive_ops.cancellations.observe()
-        saved=self.store.read();pending=sorted(k for k,row in saved['pending'].items() if row['proposal']['kind']!='broadcast_transaction' and (not row.get('withdrawn') or row['proposal']['kind']=='wallet_rename' and row['state']=='attempted'));result={'recovery':self.recovery_state(),'connected':self.node_status['color']=='green','pending':[],'denied':[],'transfer':{},'burn':{},'sync':'Protected Bitcoin workspace is active. Open its protected pages for wallet data.','outbox_count':0,'worker_version':VERSION,'worker_protocol':PROTOCOL,'peer_support':{'available':bool(getattr(self,'peers',None)),'starting':bool(getattr(self,'peer_starting',False))},'protected':{'running':True,'viewer':False},'has_approvals':bool(pending or any(v['phase']!='complete' for v in self.setup.sessions.values())),'busy':bool(self.busy() or ((self.archives.loaded or self.archives.staged) and not getattr(self,'closing',False)) or delivery_pending(saved)),'has_burn':bool(self.setup.burner.state().get('id')),'notice':digest(pending),'needs_sync':bool(self.transfer.state().get('rows') or self.transfer.state().get('offers') or self.transfer.state().get('recovery',{}).get('status') not in (None,'Synchronised')),'window_required':self.window_required,'viewer_open':any(process.poll() is None for process in self.viewers),'identity':self.setup.own_identity()}
+        saved=self.store.read();pending=sorted(k for k,row in saved['pending'].items() if row['proposal']['kind']!='desktop_broadcast_raw_v1' and (row['proposal']['kind']!='broadcast_transaction' or 'desktop_workflow' in row['proposal']) and (not row.get('withdrawn') or row['proposal']['kind']=='wallet_rename' and row['state']=='attempted'));result={'recovery':self.recovery_state(),'connected':self.node_status['color']=='green','pending':[],'denied':[],'transfer':{},'burn':{},'sync':'Protected Bitcoin workspace is active. Open its protected pages for wallet data.','outbox_count':0,'worker_version':VERSION,'worker_protocol':PROTOCOL,'peer_support':{'available':bool(getattr(self,'peers',None)),'starting':bool(getattr(self,'peer_starting',False))},'protected':{'running':True,'viewer':False},'has_approvals':bool(pending or any(v['phase']!='complete' for v in self.setup.sessions.values())),'busy':bool(self.busy() or ((self.archives.loaded or self.archives.staged) and not getattr(self,'closing',False)) or delivery_pending(saved)),'has_burn':bool(self.setup.burner.state().get('id')),'notice':digest(pending),'needs_sync':bool(self.transfer.state().get('rows') or self.transfer.state().get('offers') or self.transfer.state().get('recovery',{}).get('status') not in (None,'Synchronised')),'window_required':self.window_required,'viewer_open':any(process.poll() is None for process in self.viewers),'identity':self.setup.own_identity()}
+        result['desktop_mode']=bool(getattr(self,'desktop_mode',False))
         result['closing']=bool(getattr(self,'closing',False));result['sidebar_counts']=getattr(self,'last_sidebar_counts',None) if result['closing'] else getattr(self,'_state_snapshot',{}).get('sidebar_counts')
         if result['sidebar_counts'] is None:result['sidebar_counts']=__import__('sidebar_counts').checked({'authorise':int(result['has_approvals'])})
         self._service_snapshot=dict(result);return result
@@ -244,6 +258,11 @@ class Workspace:
     def connection_lost(self,error):
         from diagnostics import describe
         from activity_log import event
+        if getattr(self,'desktop_mode',False):
+            failure=describe('dashboard',error)
+            self.node_status={'color':'red','message':str(failure),'failure':failure.detail(),'failed':True}
+            if self.node_stop:self.node_stop.set()
+            return
         with self.recovery.lock:
             failure=describe('dashboard',error);before=self.recovery_state()
             if failure.stage=='rpc' and self.planned_core_restart():
@@ -303,8 +322,12 @@ class Workspace:
                         elif self.recovery_state().get('active'):return
                         if self.node_status.get('color')!=color or self.node_status.get('message')!=message:event('node.connection',color+' · '+message)
                         self.node_status={'color':color,'message':message}
-                def degraded(error,current=current):
-                    if current():self.connection_lost(error)
+                def degraded(error,current=current,status=status):
+                    if getattr(self,'desktop_mode',False):
+                        # The client already retries idempotent control requests
+                        # within their existing budget. Preserve that session.
+                        status('amber','Node connection interrupted. Retrying…')
+                    elif current():self.connection_lost(error)
                 client=NodeClient(self.ops.core.config,port,stop,status);client.on_failure=failure;client.on_degraded=degraded;client.planned_core_restart=self.planned_core_restart
                 # The exchange must share the live workspace Store object, not
                 # merely reopen its file: the optional peer service is attached
@@ -318,6 +341,7 @@ class Workspace:
         threading.Thread(target=self.recovery_watch,args=(generation,),daemon=True).start()
         return {'session':generation}
     def begin_close(self,deadline=None):
+        if getattr(self,'closing',False) and getattr(self,'close_prepared',False):return
         saved=self.store.read();reasons=[]
         if self.busy():reasons.append('active_wallet_work')
         if delivery_pending(saved):reasons.append('undelivered_operation_result')
@@ -334,6 +358,7 @@ class Workspace:
         if getattr(self,'peers',None):self.peers.close()
         if getattr(self,'node_stop',None):self.node_stop.set()
         from activity_log import event
+        self.close_prepared=True
         event('workspace.close','Safe close accepted; awaiting node disconnect and RAM cleanup.')
     def close_views(self):
         # Only tracked viewers; the monitor disconnects and stops the worker.
@@ -347,7 +372,8 @@ class Workspace:
         self.viewers=[]
         return {'message':'Protected window closed. The node interface will disconnect and its protected workspace will close automatically.'}
     def open_view(self,page):
-        if page not in ('authorise','synchronisation','burn','message','peers','wallets'):raise ValueError('Invalid protected page.')
+        if page=='peers':page='desktop' # Legacy peer shortcuts now open Connections.
+        if page not in ('authorise','synchronisation','burn','message','peers','wallets','desktop'):raise ValueError('Invalid protected page.')
         if any(p.poll() is None for p in self.viewers):
             self.window_required=True
             return {'message':'The protected window is already open.'}
@@ -362,9 +388,16 @@ class Workspace:
                 def allowed(self,auth=False):
                     import hmac
                     return hmac.compare_digest(self.headers.get('X-Wallaby-Protected-View',''),owner.view_token) and super().allowed(auth)
-            self.view_token=secrets.token_urlsafe(32);server=Server(('::1',0),ProtectedHandler);server.token=secrets.token_urlsafe(32);server.config_lock=threading.Lock();server.preview=False;self.view_server=server
+            self.view_token=secrets.token_urlsafe(32)
+            if page=='desktop':
+                self.view_native_token=secrets.token_urlsafe(32)
+                from desktop_http import handler
+                ProtectedHandler=handler(self)
+                self.desktop_mode=True
+            server=Server(('::1',0),ProtectedHandler);server.token=secrets.token_urlsafe(32);server.config_lock=threading.Lock();server.preview=False;self.view_server=server
             threading.Thread(target=server.serve_forever,daemon=True).start()
         config={'origin':'http://[::1]:'+str(self.view_server.server_port),'page':page,'token':self.view_token}
+        if page=='desktop':config['native_token']=getattr(self,'view_native_token',None)
         env={**os.environ,**self.environment};process=__import__('subprocess').Popen(['/usr/bin/python3','-I','-B',str(Path(__file__).with_name('protected_viewer.py'))],stdin=__import__('subprocess').PIPE,stdout=__import__('subprocess').DEVNULL,stderr=__import__('subprocess').DEVNULL,env=env)
         process.stdin.write(json.dumps(config).encode()+b'\n');process.stdin.close();self.viewers=[p for p in self.viewers if p.poll() is None]+[process];self.window_required=True
         return {'message':'Opened the protected Bitcoin workspace.'}
@@ -459,8 +492,12 @@ class Workspace:
                 if len(args)!=2 or type(args[0]) is not int or not 1<=args[0]<=65535 or not isinstance(args[1],str) or len(args[1])>4096:raise ValueError('Invalid exchange connection.')
                 Exchange(args[0],args[1],self.store).once();return {'ok':True}
             if method=='authorise.review':
-                kind=self.store.read()['pending'][args[0]]['proposal']['kind']
-                if kind=='broadcast_transaction':raise ValueError('Completed transactions are broadcast automatically only when Wallet Server requests it. No second local approval is needed.')
+                proposal=self.store.read()['pending'][args[0]]['proposal']
+                kind=proposal['kind']
+                if kind=='desktop_broadcast_raw_v1':
+                    raise ValueError('This transaction is handled by the protected broadcast relay.')
+                if kind=='broadcast_transaction' and 'desktop_workflow' not in proposal:
+                    raise ValueError('This browser broadcast uses the existing Wallet Server approval path.')
                 if kind=='wallet_rename':return self.renames.review(args[0])
                 if kind in ('archive_wallet','destroy_disc','archive_cancel'):return self.archive_ops.review(args[0])
                 if kind=='wallet_policy_refresh':
@@ -580,16 +617,26 @@ class Workspace:
             if method=='wallet.sign':
                 key,action,fee_ack=args
                 if type(fee_ack) is not bool:raise ValueError('Invalid local fee acknowledgement.')
-                if action!='partial':raise ValueError('Broadcast is requested from Wallet Server after signing. No second local approval is needed.')
                 from wallet_ops import require_current_review
                 prepared=require_current_review(self.ops.prepared.get(key))
+                broadcast=prepared['kind']=='broadcast_transaction' and 'desktop_workflow' in prepared
+                if action!=('broadcast' if broadcast else 'partial'):raise ValueError('This action does not match the protected approval.')
                 if prepared['review']['fee_review']['requires_ack'] and not fee_ack:raise ValueError('Acknowledge the high fee locally before entering a wallet passphrase.')
+                broadcast_reference=None
+                if broadcast:
+                    import hmac
+                    expected=prepared['desktop_workflow']['final_hash']
+                    value=secret_dialog('Enter the 64-character final broadcast reference from the drafting Desktop. Obtain it independently of Wallet Server and compare the reviewed details before approving.',self.environment)
+                    if not isinstance(value,str) or not hmac.compare_digest(value.strip(),expected):
+                        raise ValueError('The independently supplied final broadcast reference did not match.')
+                    broadcast_reference=value.strip()
+                    require_current_review(prepared)
                 info=__import__('wallet_ops').rpc(self.ops.core,'getwalletinfo',[],prepared['wallet']) if action=='partial' else {}
                 encrypted='unlocked_until' in info
                 prompt='Bitcoin Core wallet passphrase · sign the reviewed transaction\nCore wallet: '+json.dumps(info.get('walletname',''),ensure_ascii=False)+'\nLocal signing account: '+json.dumps(prepared['wallet'],ensure_ascii=False)
                 require_current_review(prepared)
                 password=secret_dialog(prompt,self.environment) if encrypted else ''
-                try:return self.ops.sign(key,password,action,fee_ack)
+                try:return self.ops.sign(key,password,action,fee_ack,broadcast_reference)
                 finally:password=None
             if method.startswith('transfer.'):
                 name=method.split('.',1)[1]
@@ -620,6 +667,7 @@ class Workspace:
 class Handler(socketserver.BaseRequestHandler):
     def handle(self):
         started=time.monotonic();method='protected.action'
+        approval_id=None;proposal=None;trace_operation=None
         try:
             uid=struct.unpack('3i',self.request.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[1]
             if uid!=os.getuid():return
@@ -629,15 +677,33 @@ class Handler(socketserver.BaseRequestHandler):
             p=decode(receive(self.request,n))
             if not isinstance(p,dict) or set(p)!={'method','args','environment'} or not isinstance(p['method'],str) or not isinstance(p['args'],list) or len(p['args'])>8 or not isinstance(p['environment'],dict):raise ValueError('Invalid protected action.')
             method=p['method'] if __import__('re').fullmatch('[a-z_.]{1,64}',p['method']) else 'invalid-action'
-            result=self.server.workspace.dispatch(p['method'],p['args'],p['environment']);reply={'result':result}
-            if p['method'] not in ('status','service_status','node.status','diagnostics.export','ui.arm'):
+            workspace=self.server.workspace
+            if method in ('authorise.review','wallet.sign') and p['args'] and isinstance(p['args'][0],str):
+                approval_id=p['args'][0]
+                try:
+                    proposal=workspace.store.read()['pending'].get(approval_id,{}).get('proposal')
+                    if proposal and 'desktop_workflow' in proposal:
+                        trace_operation=('review_again' if approval_id in workspace.ops.prepared else 'first_review'
+                                         ) if method=='authorise.review' else (
+                                             'local_broadcast' if proposal['kind']=='broadcast_transaction' else 'local_sign')
+                        from workflow_diagnostics import approval_trace
+                        approval_trace(proposal,approval_id,trace_operation,'requested',started=started)
+                except (AttributeError,KeyError,OSError,ValueError):
+                    pass
+            result=workspace.dispatch(p['method'],p['args'],p['environment']);reply={'result':result}
+            if trace_operation:
+                approval_trace(proposal,approval_id,trace_operation,'confirmed',started=started)
+            elif p['method'] not in ('status','service_status','node.status','diagnostics.export','ui.arm'):
                 from activity_log import event
                 method=p['method'] if __import__('re').fullmatch('[a-z_.]{1,64}',p['method']) else 'invalid-action'
                 event(method,'Local action completed · elapsed_ms='+str(round((time.monotonic()-started)*1000)))
         except Exception as e:
             from activity_log import event
             from diagnostics import action_code,action_detail
-            event(method,'Local action refused or uncertain · '+action_code(e)+' · '+type(e).__name__+' · '+action_detail(e)+' · elapsed_ms='+str(round((time.monotonic()-started)*1000)))
+            if trace_operation:
+                approval_trace(proposal,approval_id,trace_operation,'refused',reason=action_code(e),started=started)
+            else:
+                event(method,'Local action refused or uncertain · '+action_code(e)+' · '+type(e).__name__+' · '+action_detail(e)+' · elapsed_ms='+str(round((time.monotonic()-started)*1000)))
             reply={'error':str(e) if isinstance(e,ValueError) else 'Protected operation stopped or is uncertain. Inspect local state; it was not automatically repeated.'}
         raw=json.dumps(reply,allow_nan=False).encode();self.request.sendall(struct.pack('!I',len(raw))+raw)
 

@@ -1,0 +1,9 @@
+Bundled public-key/transaction library: see src/vendor/README.txt and src/vendor/embit/LICENSE.
+
+Blockstream Esplora transaction views
+Copyright 2021 Blockstream Corp; MIT licence (src/vendor/esplora/LICENSE).
+Pinned source commit: 32756801de6f412da1d88a198772e75ee0fffa84
+https://github.com/Blockstream/esplora
+The compact node_explorer.js adapts output-selection and input/output presentation from tx.js, tx-vin.js and tx-vout.js. The originals are provided under src/vendor/esplora. All evidence is read from connected Core nodes; no public Esplora API is queried.
+
+OPAQUE login: @serenity-kit/opaque 1.1.0, MIT. See src/vendor/opaque/ for licence, API declarations and package provenance. wallet/assets/opaque.js is the distributed client with embedded compiled WebAssembly; upstream Rust sources are not bundled.

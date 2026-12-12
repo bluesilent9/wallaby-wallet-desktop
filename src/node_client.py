@@ -1,5 +1,6 @@
 """Wallet Server Agent v1 protocol: separate heartbeat, poll and RPC execution loops."""
-PROCESS_BUILD='2.0.0~dev103'
+PROCESS_BUILD='2.0.0~dev143'
+from collections import deque
 import base64, concurrent.futures, http.client, json, os, re, socket, threading, time, uuid
 from decimal import Decimal
 from pathlib import Path
@@ -7,8 +8,11 @@ from urllib.parse import quote
 from agent_rpc import METHODS,clean_json,request,MAX_RESULT_BYTES,PublicDataFailure
 from loopback import Connection
 from diagnostics import ConnectionFailure,describe
+from desktop_version import PACKAGE_VERSION
 
 LIMIT=16*1024*1024+4096
+REPLAY_WINDOW=3630 # Longer than the maximum 3,600-second public RPC deadline.
+MAX_REPLAY_IDS=65536
 
 def decode(raw):
     def pairs(items):
@@ -29,10 +33,10 @@ def exchange_http_reason(data):
     if not isinstance(value,dict):return None
     message=value.get('error')
     if isinstance(message,str) and re.fullmatch(r'Unsupported Agent capabilities: [a-z0-9_]{1,64}(?:, [a-z0-9_]{1,64}){0,15}\. (?:Dashboard|Wallet Server) V1 Build [0-9]{1,5}; Agent [0-9A-Za-z.+~_-]{1,64}\.',message):return 'capabilities'
-    return {'Unsupported Agent capabilities.':'capabilities','Update Wallaby Agent to V2 Development Build 8 or later.':'agent_version','Resolve the node identity conflict first.':'identity_conflict','Connection expired. Register again.':'session_expired'}.get(value.get('error')) if isinstance(value.get('error'),str) else None
+    return {'Unsupported Agent capabilities.':'capabilities','Update Wallaby Agent to V2 Development Build 13 or later.':'agent_version','Resolve the node identity conflict first.':'identity_conflict','Connection expired. Register again.':'session_expired','No terminal signing denial proof for the pinned device.':'terminal_decline_unpinned'}.get(value.get('error')) if isinstance(value.get('error'),str) else None
 
 def http_json(port,path,body=None,token=None,timeout=30,auth=None,response_limit=LIMIT):
-    headers={'Content-Type':'application/json','X-Wallaby-Agent':'1','X-Wallaby-Agent-Version':'2.0.0~dev103'}
+    headers={'Content-Type':'application/json','X-Wallaby-Agent':'1','X-Wallaby-Agent-Version':'2.0.0~dev143','X-Wallaby-Application':'wallet-desktop','X-Wallaby-Application-Version':PACKAGE_VERSION}
     if token:headers['Authorization']='Bearer '+token
     if auth:headers['Authorization']='Basic '+base64.b64encode(auth.encode()).decode()
     raw=None if body is None else json.dumps(body,allow_nan=False,separators=(',',':')).encode()
@@ -105,14 +109,11 @@ class Core:
             return {'result':value}
         if method=='wallaby_mempool_snapshot':
             if wallet is not None:raise ValueError('Mempool snapshots do not use wallet endpoints.')
-            from mempool_snapshot import Snapshot,LOCAL_BYTES
-            def fetch():
-                response=http_json(self.config['rpc_port'],'/',{'jsonrpc':'2.0','id':ident,'method':'getrawmempool','params':[True]},timeout=timeout,auth=cookie,response_limit=LOCAL_BYTES)
-                if not isinstance(response,dict) or response.get('id')!=ident:raise ConnectionFailure('rpc','response_id','Core returned an unexpected mempool response ID.')
-                if response.get('error') is not None:raise PublicDataFailure('mempool_core','Core refused its public mempool snapshot. Check node readiness.')
-                return response.get('result')
+            from mempool_stream import fetch
+            from memory_diagnostics import WATCH
+            def capture():return fetch(self.config['rpc_port'],ident,cookie,timeout)
             try:
-                value=self.mempool.call(params,fetch);value,_=clean_json(value,MAX_RESULT_BYTES);return {'result':value}
+                value=self.mempool.call(params,capture,WATCH.guard);value,_=clean_json(value,MAX_RESULT_BYTES);return {'result':value}
             except Exception as error:raise describe('rpc',error) from None
         path='/' if wallet is None else '/wallet/'+quote(wallet,safe='')
         try:response=http_json(self.config['rpc_port'],path,{'jsonrpc':'2.0','id':ident,'method':method,'params':params},timeout=timeout,auth=cookie)
@@ -141,7 +142,7 @@ class Core:
 class NodeClient:
     def __init__(self,config,port,stop,status):
         self.core=Core(config);self.port=port;self.stop=stop;self.status=status;self.token=None
-        self.failed=threading.Event();self.seen=set();self.lock=threading.Lock();self.error=None
+        self.failed=threading.Event();self.seen=set();self.settled=deque();self.lock=threading.Lock();self.replay_pressure_at=None;self.error=None
         self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=2,thread_name_prefix='core-rpc')
         self.pending=threading.BoundedSemaphore(2);self.threads=[]
     def check_core(self):
@@ -177,8 +178,16 @@ class NodeClient:
             expiry=c['expires_in_seconds']
             if type(expiry) not in (int,float,Decimal) or not __import__('math').isfinite(expiry) or not 0<=expiry<=3600:raise protocol_failure('rpc_deadline','An RPC command has an invalid deadline.')
             with self.lock:
+                self.prune_settled(time.monotonic())
                 if ident in self.seen:continue
-                if len(self.seen)>=10000:raise protocol_failure('session_limit','The session request limit was reached; reconnecting.')
+                if len(self.seen)>=MAX_REPLAY_IDS:
+                    # Backpressure preserves this session and every unresolved ID.
+                    now=time.monotonic()
+                    if self.replay_pressure_at is None or now-self.replay_pressure_at>=60:
+                        from activity_log import event
+                        event('node.rpc','Replay tracking full; new public commands deferred · unresolved='+str(len(self.seen)-len(self.settled)))
+                        self.replay_pressure_at=now
+                    return
                 if expiry==0:continue
                 # Unacknowledged delivered commands are offered again by Wallet Server.
                 # Never block heartbeat/poll behind occupied Core workers.
@@ -187,6 +196,15 @@ class NodeClient:
             received=time.monotonic()
             if self.stop.is_set() or self.failed.is_set():self.pending.release();return
             self.pool.submit(self.execute,c,received)
+    def prune_settled(self,now):
+        # Only a confirmed ACK refusal or confirmed result delivery can expire.
+        # Keep uncertain deliveries and in-flight calls for the entire session.
+        while self.settled and self.settled[0][0]<=now:
+            _,ident=self.settled.popleft();self.seen.discard(ident)
+    def settle(self,ident):
+        with self.lock:
+            self.prune_settled(time.monotonic())
+            self.settled.append((time.monotonic()+REPLAY_WINDOW,ident))
     @staticmethod
     def transient(error):
         failure=describe('dashboard',error)
@@ -216,7 +234,9 @@ class NodeClient:
             except ValueError:raise protocol_failure('rpc_scope','The requested RPC method, wallet scope or public parameters were refused by the local read-only policy.') from None
             if c['kind']!='rpc' or self.stop.is_set() or self.failed.is_set() or time.monotonic()-received>=expiry:return
             phase='ack';ack=self.post('ack',{'id':ident})
-            if ack.get('execute') is not True:return
+            if ack.get('execute') is not True:
+                if ack.get('execute') is False and ack.get('ok') is True:self.settle(ident)
+                return
             # Never retry an acknowledged Core call; a lost response has unknown outcome.
             try:
                 from approval_store import Store
@@ -228,7 +248,8 @@ class NodeClient:
                 from activity_log import event
                 event('rpc.'+c['method'],'Local public RPC failed · '+failure.code+((' · '+json.dumps(failure.measurements,sort_keys=True)) if getattr(failure,'measurements',None) else ''))
                 result={'error':{'code':'local_rpc_'+failure.code,'message':str(failure)+' The acknowledged request was not replayed.','data':{'stage':failure.stage,'category':failure.code,'method':c['method'],**getattr(failure,'measurements',{})}}}
-            phase='result';self.post('result',{'id':ident,**result})
+            phase='result';reply=self.post('result',{'id':ident,**result})
+            if reply.get('ok') is True:self.settle(ident)
         except Exception as error:
             if self.transient(error):
                 self.degraded(error,phase)
@@ -240,6 +261,10 @@ class NodeClient:
         while not self.stop.wait(5) and not self.failed.is_set():
             try:
                 core_ready=self.check_core()
+                if time.monotonic()>=getattr(self,'next_memory_sample',0):
+                    from node_diagnostics import schedule
+                    schedule('memory_sample',getattr(self,'diagnostic_workspace',None))
+                    self.next_memory_sample=time.monotonic()+300
                 if self.stop.is_set() or self.failed.is_set():return
                 self.consume(self.control_post('heartbeat',{},timeout=5))
                 if not self.stop.is_set() and not self.failed.is_set():
@@ -258,12 +283,24 @@ class NodeClient:
             if not isinstance(r,dict) or r.get('protocol')!='wallaby-agent' or r.get('version')!=1 or not isinstance(r.get('connection_token'),str) or not r['connection_token']:
                 raise ConnectionFailure('dashboard','protocol','Wallet Server registration returned an incompatible Agent protocol or no session token. Check the Wallet Server Agent service/version on port 56443.')
             self.token=r['connection_token'];self.consume(r)
+            from client_presence import node_presence
+            first_inventory=threading.Event()
+            inventory_thread=threading.Thread(target=node_presence,
+                args=(self.port,self.token,self.stop,self.failed,mac,first_inventory),daemon=True)
+            self.threads.append(inventory_thread);inventory_thread.start()
             from activity_log import event
             event('node.session','Registered · sequence='+str(getattr(self,'session_sequence',0))+' · pid='+str(os.getpid())+' · loaded_build='+__import__('worker_upgrade').VERSION)
             from agent_exchange import Exchange
             exchange=Exchange(self.port,self.token,getattr(self,'store',None))
+            exchange.node_id=r.get('node_id')
             exchange.cancelled=lambda:self.stop.is_set() or self.failed.is_set()
-            exchange_thread=threading.Thread(target=exchange.run,args=(self.failed,),daemon=True);self.threads.append(exchange_thread);exchange_thread.start()
+            def run_exchange():
+                # Give the exact node installation a chance to register before
+                # Wallet Server hands off its first signing request.
+                first_inventory.wait(10)
+                exchange.run(self.failed)
+            exchange_thread=threading.Thread(target=run_exchange,daemon=True)
+            self.threads.append(exchange_thread);exchange_thread.start()
             self.status('green','Tunnel, Bitcoin Core and Wallet Server connected.')
             thread=threading.Thread(target=self.heartbeat,daemon=True);self.threads.append(thread);thread.start()
             while not self.stop.is_set() and not self.failed.is_set():self.consume(self.control_post('poll',{'wait_seconds':2},timeout=5))

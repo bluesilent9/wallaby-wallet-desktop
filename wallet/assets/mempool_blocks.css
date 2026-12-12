@@ -1,0 +1,85 @@
+/* Wallaby integration; no upstream logo or branding assets. */
+.node-block-panel{margin:34px 0 24px;padding:24px;background:#fff;border:1px solid var(--line,#dde3d7);border-radius:20px;--block-size:115px;--block-top:#7aab68;--block-side:#486d43;--secondary:#edf2e8;--mainnet-alt:#87b478;--primary:#4f7849}
+.node-block-title{display:flex;align-items:baseline;justify-content:space-between;gap:24px}.node-block-title h2{font-size:20px}
+.node-block-track{display:grid;grid-template-columns:1fr 132px 1fr;gap:22px;min-width:950px;padding:66px 16px 24px;position:relative}.node-block-panel{overflow-x:auto}.node-block-half{display:flex;position:relative;gap:34px;align-items:start;min-height:150px}.pending-blocks{flex-direction:row-reverse;--block-top:#dcb27b;--block-side:#ab7e47;--mainnet-alt:#deb980;--primary:#b98343}.node-block-half .bitcoin-block{position:relative;flex:0 0 var(--block-size);width:var(--block-size);height:var(--block-size);padding:8px;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#172b22;border-radius:1px;transition:background .5s}.block-half-label{position:absolute;top:-66px;left:0;letter-spacing:1.5px;font-size:10px;color:#65786a}.node-block-number{position:absolute;top:-45px;white-space:nowrap;font-size:13px;font-weight:600}.node-block-main{font-size:15px;font-weight:700;display:block;width:100%;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;line-height:1.25}.node-block-rate{display:block;overflow:hidden;text-overflow:ellipsis}.node-block-rate-unit{font-size:10px;line-height:1.3;margin-top:2px}.node-block-half .transaction-count{font-size:10px;margin-top:10px}.node-block-half .time-difference{font-size:10px;margin-top:6px}.node-block-divider{border-left:2px dashed #b8c8b1;min-height:160px;position:relative;margin-left:65px}.block-controls{position:absolute;left:-65px;top:38px;background:#fff;display:flex;flex-wrap:wrap;justify-content:center;gap:5px;width:128px;padding:8px 0}.block-controls .button{min-height:30px;padding:5px 9px;font-size:10px}.block-controls .button:nth-child(2){order:3}.node-track-marker{position:absolute;top:-77px;color:#b04938;font-size:29px;filter:drop-shadow(0 1px 1px #fff)}.node-track-form{display:flex;gap:12px;align-items:center;margin:22px 0}.node-track-form input{flex:1;font-family:monospace}.fee-warning{background:#fff6d9;color:#765a10;border:1px solid #e3cb7a}.balance-loss{color:#a53d34}.balance-profit{color:#3e793a}.balance-icons{display:grid;margin-bottom:12px}.balance-sources{word-break:break-word}.balance-sources>div+div{margin-top:8px}
+.tooltip dd.price-emphasis.balance-loss{color:#a53d34}.tooltip dd.price-emphasis.balance-profit{color:#3e793a}
+
+/* Photometric block, drain, prism and bubble frames rendered offline. */
+.node-block-half .bitcoin-block{background:none!important;isolation:isolate}
+.block-volume{position:absolute;z-index:0;pointer-events:none;left:-18px;top:-20px;width:151px;height:158px}
+.cube-frame{position:absolute;inset:0;background-repeat:no-repeat;transform-origin:50% 78%}
+.projected-block .block-volume:not(.cube-draining){animation:pending-cube 2s ease-in-out infinite}
+@keyframes pending-cube{0%,100%{filter:saturate(.85)}50%{filter:saturate(1.21)}}
+.node-block-main,.node-block-rate-unit,.transaction-count,.time-difference{color:#fff;text-shadow:0 1px 3px #14251c,0 -1px 3px #14251c,1px 0 3px #14251c}
+.bitcoin-block>span,.bitcoin-block>strong{position:relative;z-index:1}
+.bitcoin-block>.node-block-number,.bitcoin-block>.node-track-marker{position:absolute}
+.node-block-panel{position:relative}
+.block-exit-layer.node-block-half{position:absolute;inset:0;pointer-events:none;display:block;z-index:4;min-height:0}
+.cube-bubble{position:absolute;width:12px;height:12px;left:48%;top:73%;background:url('/assets/mempool-render/bubble.webp') center/contain no-repeat;animation:block-bubble 6s -1.5s infinite}
+.cube-draining .cube-bubble{visibility:hidden}
+.mined-block .cube-bubble{animation-duration:10s}
+@keyframes block-bubble{
+ 0%,78%{opacity:0;transform:translate(0,0) scale(.45)}
+ 82%{opacity:.8}
+ 93%{opacity:.75}
+ 100%{opacity:0;transform:translate(7px,var(--bubble-travel)) scale(1)}
+}
+.node-track-marker{top:-79px;animation:marker-bob 3.6s ease-in-out infinite}
+.marker-prism{display:block;width:30px;height:30px;background:url('/assets/mempool-render/prism.webp') no-repeat;background-size:4200% 100%;animation:marker-turn 7s steps(42,end) infinite}
+@keyframes marker-turn{to{background-position:102.439024% 0}}
+@keyframes marker-bob{50%{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce),(update:slow){
+ .projected-block .block-volume:not(.cube-draining),.node-track-marker,.marker-prism{animation:none}
+ .cube-bubble{display:none}
+}
+
+.confirmation-clock{position:relative;width:66px;height:66px;flex:none;border-radius:50%;background:conic-gradient(var(--confirmation-color,#fff) 0deg var(--confirmation-sweep),#fff var(--confirmation-sweep) 360deg);transition:--confirmation-sweep .8s ease,background-color .8s;box-shadow:0 2px 8px #17352718;--confirmation-sweep:0deg}
+.clock-red{--confirmation-color:#bf493f}.clock-amber{--confirmation-color:#e7b146}.clock-green{--confirmation-color:#58904e}
+.confirmation-ticks{width:100%;height:100%;stroke:#32453c;stroke-width:2;fill:none;pointer-events:none}
+.confirmation-tip{display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 10px);padding:9px 12px;background:#122b28;color:#fff;border-radius:7px;white-space:nowrap;font-size:12px;box-shadow:0 3px 12px #0003;z-index:8}
+.confirmation-clock:hover .confirmation-tip,.confirmation-clock:focus .confirmation-tip{display:block}
+/* Keep tick marks sharp while just the unconfirmed face fades. */
+.clock-unconfirmed{background:#fff;isolation:isolate}
+.clock-unconfirmed::before{content:"";position:absolute;inset:0;border-radius:inherit;background:#bf493f;z-index:-1;animation:unconfirmed-clock-face 2s ease-in-out infinite}
+.clock-missing{background:#bf493f}
+@keyframes unconfirmed-clock-face{0%,100%{opacity:0}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce),(update:slow){
+ .confirmation-clock{transition:none}
+ .clock-unconfirmed::before{animation:none;opacity:.5}
+}
+
+.node-block-divider{z-index:5}
+
+
+
+/* Highlights sit on the pre-rendered surface and leave the liquid outline fixed. */
+.cube-ripple,.cube-foam{position:absolute;pointer-events:none;left:46.8%;transform:translate(-50%,-50%)}
+.cube-ripple{top:var(--surface-y);width:47%;height:12%;border-radius:50%;
+ background:radial-gradient(ellipse at center,transparent 29%,#f8ffff22 40%,transparent 58%);
+ animation:liquid-ripple 4.8s ease-in-out infinite;}
+@keyframes liquid-ripple{
+ 0%,100%{opacity:.25;transform:translate(-50%,-50%) scale(.68,.57)}
+ 46%{opacity:.6;transform:translate(-50%,-50%) scale(1,.82)}
+}
+.cube-foam{top:67%;width:37px;height:27px;opacity:0;
+ background:radial-gradient(circle at 47% 57%,#fff 1.4px,#ffdfd6ad 2.2px,transparent 3px),
+ radial-gradient(circle at 32% 72%,#fff9 1.2px,transparent 2.8px),
+ radial-gradient(circle at 59% 37%,#fff 1px,transparent 2.6px),
+ radial-gradient(circle at 73% 70%,#ffdbd8df 1.2px,transparent 2.8px),
+ radial-gradient(ellipse at 50% 81%,#ffcbb8a1,transparent 65%);}
+.cube-refilling .cube-ripple,.cube-refilling .cube-bubble{visibility:hidden}
+@media(prefers-reduced-motion:reduce),(update:slow){
+ .cube-ripple,.cube-foam{display:none}
+}
+
+.bitcoin-block .loading-spacer{visibility:hidden}
+.bitcoin-block .loading-spacer::before{content:"\00a0"}
+
+.node-block-divider{border:0}
+.block-controls{top:calc(var(--block-size) / 2);transform:translateY(-50%);flex-direction:column;align-items:center;background:transparent}
+
+@keyframes loading-block-label{0%,100%{opacity:1}50%{opacity:.38}}
+.node-block-loading{animation:loading-block-label 1.6s ease-in-out infinite}
+/* Match the loading baseline while fitting the longer static label. */
+.node-block-unavailable{font-size:13px;line-height:18.75px}
+@media(prefers-reduced-motion:reduce){.node-block-loading{animation:none}}

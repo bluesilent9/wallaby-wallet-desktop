@@ -28,7 +28,19 @@ def trust_store():
  time.sleep(float(os.environ.get('WALLABY_STARTUP_PEER_DELAY','2.5')));return FileStore(trust)
 with ExitStack() as stack:
  for target,value in [('secure_worker.root',lambda:folder/'protected'),('secure_worker.enforce',lambda:{}),('peer_storage.Client',trust_store),('direct_peers.Direct',lambda peers:Direct(peers,addresses=lambda:['127.0.0.1'],loopback=True)),('node_client.adapter_mac',lambda:mac),('node_client.socket.gethostname',lambda:name),('peer_wallet.local_ipv6',lambda:'2001:db8::76')]:stack.enter_context(patch(target,value))
- w=Workspace();w.configure({});w.start_node(int(server_port));received=[]
+ w=Workspace();w.configure({});received=[]
+ desktop=sys.argv[1]=='agent-desktop'
+ warmup=threading.Event()
+ if desktop:
+  from diagnostics import ConnectionFailure
+  from node_client import Core
+  ready=Core.ready
+  def ready_after_warmup(core):
+   if not warmup.is_set():raise ConnectionFailure('rpc','warming_up','Fixture Core is warming up.')
+   return ready(core)
+  stack.enter_context(patch.object(Core,'ready',ready_after_warmup))
+  w.desktop_mode=True
+ else:w.start_node(int(server_port))
  def control(c):
   peers=getattr(w,'peers',None)
   if c['op']=='check_identity':
@@ -41,7 +53,9 @@ with ExitStack() as stack:
    try:return {'verified':peers.agreement(required,'a'*64,'policy',{'policy':c['policy']})}
    except ValueError:return {'verified':False}
   if c['op']=='disconnect_direct':peers.direct.delete(c['ident']);return True
+  if c['op']=='finish_warmup' and desktop:warmup.set();return True
   if c['op']=='node_control':return w.dispatch(c['method'],c['args'],{})
+  if c['op']=='relay_generation':return peers.relay_generation if peers else None
   if c['op']=='node_liveness':return {'alive':bool(w.node and w.node.is_alive()),'stopped':bool(w.node_stop and w.node_stop.is_set()),'node':w.node_status,'recovery':w.recovery_state()}
   if c['op']=='status':return {'node':w.node_status,'peer':w.peer_action('status',{}),'relay_thread':bool(peers and peers.thread and peers.thread.is_alive()),'rpc_attached':bool(peers and peers.rpc),'received':len(received)}
   if c['op']=='invite':
@@ -52,7 +66,8 @@ with ExitStack() as stack:
   if c['op']=='send':
    pair=peers.status()['pairs'][0];channel=peers.channels[pair['id']];return channel.send('stream_fixture','a'*64,{'fixture':'startup-to-direct-only'})
   if c['op']=='stop':
-   w.node_stop.set();w.node.join(10)
+   if w.node_stop:w.node_stop.set()
+   if w.node:w.node.join(10)
    if peers:peers.close()
    w.transfer.close();return True
   raise ValueError('Unknown startup fixture control')

@@ -71,6 +71,27 @@ class Startup(unittest.TestCase):
    until(lambda:agents[0].call(op='policy_agreement',key=keys[1],policy='exact-policy')['verified'])
    self.assertFalse(agents[0].call(op='policy_agreement',key=keys[1],policy='server-substitution')['verified'])
    agents[1].call(op='listen');agents[0].call(op='send');until(lambda:agents[1].call(op='status')['received']==1,10)
+   # Park an old-registration directory request while the same packaged
+   # worker reconnects. That reply must not clear the new registration need.
+   prior_generation=agents[0].call(op='relay_generation')
+   prior_sessions=server.call(op='identity_status')['sessions']
+   server.call(op='arm_relay_rejoin',hostname='wallet-laptop')
+   until(lambda:server.call(op='old_relay_blocked'),8)
+   server.call(op='expire_relay_node')
+   try:
+    until(lambda:agents[0].call(op='relay_generation')>prior_generation,10)
+    self.assertNotEqual(prior_sessions,server.call(op='identity_status')['sessions'])
+    self.assertFalse(agents[0].call(op='status')['peer']['registered'])
+   finally:
+    server.call(op='release_old_relay')
+   until(lambda:any(row['action']=='directory' and row['accepted']
+                    for row in server.call(op='rejoin_relay_records')),10)
+   records=server.call(op='rejoin_relay_records')
+   self.assertEqual(records[:3],[{'action':action,'accepted':True} for action in ('challenge','register','directory')])
+   self.assertTrue(all(row['accepted'] for row in records[:3]))
+   self.assertTrue(agents[0].call(op='check_identity',key=keys[1])['verified'])
+   self.assertTrue(agents[1].call(op='check_identity',key=keys[0])['verified'])
+   until(direct_ready)
    ident=agents[0].call(op='status')['peer']['pairs'][0]['id']
    agents[0].call(op='disconnect_direct',ident=ident)
    self.assertFalse(agents[0].call(op='check_identity',key=keys[1])['verified'])

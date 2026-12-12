@@ -49,7 +49,7 @@ def snapshot(store,p):
         active={digest(row):row for row in p['requests']}
         unattempted={key for key,row in active.items() if row['kind']=='archive_cancel' and s['pending'].get(digest(row['archive_request']),{}).get('state')=='pending'}
         for key,row in list(s['pending'].items()):
-            if row['proposal']['kind'] in ('archive_wallet','destroy_disc','archive_cancel') and key not in active:
+            if row['proposal']['kind'] in ('archive_wallet','destroy_disc','archive_cancel') and key not in active and key not in s.get('desktop_local_requests',[]):
                 if row['proposal']['kind']=='archive_cancel':row['remote_withdrawn']=True;continue
                 if row['state']=='pending':s['pending'].pop(key)
                 else:row['withdrawn']=True # never delete authorised/in-flight RAM work
@@ -61,6 +61,7 @@ def snapshot(store,p):
             if row['kind']=='archive_cancel':s['pending'][key]['source_unattempted']=key in unattempted
 
 def result(store,p,status,**extra):
+    if digest(p) in store.read().get('desktop_local_requests',[]):return {'version':1,'request_id':p['request_id'],'status':status,**extra}
     from setup_messages import sign
     queue=store.read().get('archive_queue',{})
     message={'version':1,'queue_id':queue.get('queue_id'),'request_id':p['request_id'],'status':status,**extra}

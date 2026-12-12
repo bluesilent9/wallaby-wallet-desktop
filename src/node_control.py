@@ -35,7 +35,11 @@ def control(w,method,args):
             audit(w,'stop')
             if w.node_stop:w.node_stop.set()
             return {'ok':True}
-        return dict(w.node_status)
+        status=dict(w.node_status)
+        if w.node_stop and w.node_stop.is_set() and not status.get('failed'):
+            return {'color':'red','message':'The node session ended. Retrying the connection.','failed':True,
+                    'failure':{'stage':'node','code':'session_ended','message':'The node session ended. Retrying the connection.'}}
+        return status
 
 def start(w,args):
     if len(args) not in (1,2) or type(args[0]) is not int or not 1<=args[0]<=65535 or len(args)==2 and not owner(args[1]):raise ValueError('Invalid local node connection.')

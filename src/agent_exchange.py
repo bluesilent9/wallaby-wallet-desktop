@@ -10,11 +10,12 @@ LOCAL_RETIREMENT=None
 LOCAL_ARCHIVES=None
 LOCAL_BROADCASTS=None
 from peer_wallet import local_ipv6,active
-from approval_store import Store
+from approval_store import (Store, DESKTOP_TERMINAL_DECLINE, DESKTOP_WITHDRAW,
+                            WITHDRAW_KIND, WITHDRAW_RECEIPT, desktop_decline_item, digest)
 from node_client import http_json,HTTPFailure
 
 class Exchange:
-    def __init__(self,port,token,store=None):self.port=port;self.token=token;self.store=store;self.unsupported=False;self.phase='local_outbox';self.proposal_kind='none';self.cancelled=lambda:False
+    def __init__(self,port,token,store=None):self.port=port;self.token=token;self.store=store;self.unsupported=False;self.phase='local_outbox';self.proposal_kind='none';self.cancelled=lambda:False;self.node_id=None
     def once(self,previews=True,flush_preferences=True):
         if self.cancelled():return
         self.phase='local_outbox';self.proposal_kind='none'
@@ -36,7 +37,59 @@ class Exchange:
         from cancellation import held_item,blocked
         ordered=sorted(state['outbox'].items(),key=lambda pair:0 if pair[1]['kind']=='wallet_setup_identity' else 1 if pair[1]['kind'] in ('partial_sign_result','broadcast_result') else 2)
         items=[{'id':key,**row} for key,row in ordered if not held_item(state,row)][:8]
-        body={'version':1,'outbox':items,'known_vaults':sorted(state['vaults'])[:128],'capabilities':['node_identity','partial_signing','broadcast','automatic_broadcast_v1','wallet_transfer','wallet_retirement_v3','archive_inventory_v1','wallet_retirement_cancel_v1','builder_cancellation_v1','wallet_archive_queue_v1','wallet_archive_cancel_v1','wallet_policy_refresh_v1','wallet_policy_refresh_batch_v1','wallet_policy_refresh_cancel_v1','wallet_rename_v1']}
+        body={'version':1,'outbox':items,'known_vaults':sorted(state['vaults'])[:128],'capabilities':['node_identity','partial_signing','desktop_preparation_sign_v1','broadcast','automatic_broadcast_v1','wallet_transfer','wallet_retirement_v3','archive_inventory_v1','wallet_retirement_cancel_v1','builder_cancellation_v1','wallet_archive_queue_v1','wallet_archive_cancel_v1','wallet_policy_refresh_v1','wallet_policy_refresh_batch_v1','wallet_policy_refresh_cancel_v1','wallet_rename_v1']}
+        workflow_caps={'desktop_workflow_sign_v2','desktop_workflow_send_v2'}
+        terminal_capable=self.store.persistence is not None and not getattr(self,'terminal_decline_unsupported',False)
+        if terminal_capable:
+            body['capabilities'].append(DESKTOP_TERMINAL_DECLINE)
+        def include_declines(terminal):
+            generic=getattr(self,'unpinned_declines',set())
+            declines=[]
+            for key,value in state.get('desktop_signing',{}).items():
+                if value!='declined':
+                    continue
+                item=desktop_decline_item(key,terminal and key not in generic)
+                declines.append({'id':digest(item),**item})
+                if declines:
+                    break
+            return declines
+
+        withdrawal_items=[]
+        if self.store.persistence is not None and not getattr(self,'withdrawal_unsupported',False):
+            body['capabilities'].append(DESKTOP_WITHDRAW)
+            for key,acknowledged in state.get('desktop_withdrawals',{}).items():
+                if not acknowledged:
+                    item={'kind':WITHDRAW_RECEIPT,'payload':{'request_hash':key}}
+                    withdrawal_items.append({'id':digest(item),**item})
+                    break
+        ordinary_items=items
+        terminal_items=include_declines(terminal_capable)
+        items=body['outbox']=(withdrawal_items+terminal_items+ordinary_items)[:8]
+        from desktop_automatic_send import KIND as RAW_BROADCAST, CAPABILITY as AUTO_SEND
+        from desktop_transaction_preparation import hex_id
+        if (hex_id(self.node_id,32) and LOCAL_BROADCASTS is not None
+                and LOCAL_BROADCASTS.store.path==self.store.path and self.store.persistence is not None):
+            if getattr(self,'auto_send_supported',None) is None:
+                try:
+                    self.store.persistence.operation({'method':'read_broadcast_fences'})
+                    self.auto_send_supported=True
+                except (ValueError,OSError):
+                    self.auto_send_supported=False
+            if self.auto_send_supported and time.monotonic()>=getattr(self,'auto_send_retry',0):
+                workflow_caps.add(AUTO_SEND)
+        workflow_items={item['id'] for item in items if state['completed'].get(
+            item['payload'].get('request_hash'),{}).get('proposal',{}).get('desktop_workflow')}
+        raw_items={item['id'] for item in items if
+                   state['completed'].get(item['payload'].get('request_hash'),{}).get(
+                       'proposal',{}).get('kind')==RAW_BROADCAST}
+        if AUTO_SEND not in workflow_caps:
+            items=[item for item in items if item['id'] not in raw_items]
+            body['outbox']=items
+        if time.monotonic()>=getattr(self,'workflow_capability_retry',0):
+            body['capabilities']+=sorted(workflow_caps)
+        else:
+            items=[item for item in items if item['id'] not in workflow_items]
+            body['outbox']=items
         if time.monotonic()>=getattr(self,'offer_capability_retry',0):body['capabilities'].append('wallet_sync_offers_v1')
         if getattr(self.store,'peers',None):body['capabilities']+=['wallet_relay_v1','wallet_policy_refresh_relay_v1']
         from mobile_verification import legacy_facts_available
@@ -46,27 +99,87 @@ class Exchange:
         address=getattr(self,'address',None)
         if address:body['node_info']={'ipv6':address}
         from activity_log import event
+        from workflow_diagnostics import approval_trace
+        def delivery(item,outcome,**fields):
+            request=item['payload'].get('request_hash')
+            proposal=state['completed'].get(request,{}).get('proposal',{})
+            operation='sign_delivery' if item['kind']=='partial_sign_result' else 'broadcast_delivery'
+            approval_trace(proposal,request,operation,outcome,**fields)
         for item in items:
             if item['kind'] in ('partial_sign_result','broadcast_result') and item['id'] not in getattr(self,'signing_sent',set()):
                 self.signing_sent=(getattr(self,'signing_sent',set()) if len(getattr(self,'signing_sent',set()))<128 else set())|{item['id']}
-                event('transaction.delivery','Sending '+('signed result' if item['kind']=='partial_sign_result' else 'broadcast result')+' · request='+item['payload']['request_hash'][:12])
+                if item['id'] in workflow_items:delivery(item,'requested')
+                else:event('transaction.delivery','Sending '+('signed result' if item['kind']=='partial_sign_result' else 'broadcast result')+' · request='+item['payload']['request_hash'][:12])
         peers=getattr(self.store,'peers',None)
-        if peers is not None:peers.connect(lambda data:http_json(self.port,'/agent/v1/relay',data,self.token,timeout=10,response_limit=2*1024*1024))
+        if peers is not None:
+            port,token=self.port,self.token
+            peers.connect(lambda data:http_json(port,'/agent/v1/relay',data,token,timeout=10,response_limit=2*1024*1024),
+                          binding=(port,token))
         self.phase='http'
-        try:r=http_json(self.port,'/agent/v2/exchange',body,self.token,timeout=10)
-        except HTTPFailure as error:
-            if error.status==400 and error.safe_reason=='capabilities' and 'wallet_sync_offers_v1' in body['capabilities']:
-                # Only this optional public notice capability can be omitted.
-                # No pairing, encryption, signing or transfer authority changes.
-                body['capabilities'].remove('wallet_sync_offers_v1')
+        while True:
+            started=time.monotonic()
+            try:
                 r=http_json(self.port,'/agent/v2/exchange',body,self.token,timeout=10)
-                self.offer_capability_retry=time.monotonic()+60
-                with self.store.edit() as saved:saved['sync_offer_server_support']=False;saved['sync_offers_received']=False;saved.pop('sync_offers',None)
-            elif error.status in (404,405,501):
-                self.unsupported=True
-                with self.store.edit() as s:s['sync']='Wallet Server does not yet support vault/signing exchange. Public data and unsigned PSBT exports remain queued locally.'
-                return
-            else:raise
+                break
+            except HTTPFailure as error:
+                for item in items:
+                    if item['id'] in workflow_items:
+                        delivery(item,'refused',reason='http_status',http_status=error.status,started=started,quiet=True)
+                if error.status==400 and error.safe_reason=='terminal_decline_unpinned':
+                    unpinned={item['payload']['request_hash'] for item in items
+                              if item['payload'].get('terminal_unattempted') is True}
+                    if unpinned:
+                        markers={item['id'] for item in terminal_items}
+                        self.unpinned_declines=getattr(self,'unpinned_declines',set()) | unpinned
+                        terminal_items=include_declines(terminal_capable)
+                        items=body['outbox']=(terminal_items+[item for item in items if item['id'] not in markers])[:8]
+                        continue
+                if error.status==400 and error.safe_reason=='capabilities':
+                    if DESKTOP_WITHDRAW in body['capabilities']:
+                        body['capabilities'].remove(DESKTOP_WITHDRAW)
+                        self.withdrawal_unsupported=True
+                        withdrawal_ids={item['id'] for item in withdrawal_items}
+                        withdrawal_items=[]
+                        items=body['outbox']=[item for item in items if item['id'] not in withdrawal_ids]
+                        continue
+                    if DESKTOP_TERMINAL_DECLINE in body['capabilities']:
+                        body['capabilities'].remove(DESKTOP_TERMINAL_DECLINE)
+                        terminal_capable=False
+                        self.terminal_decline_unsupported=True
+                        markers={item['id'] for item in terminal_items}
+                        terminal_items=include_declines(False)
+                        items=body['outbox']=(terminal_items+[item for item in items if item['id'] not in markers])[:8]
+                        continue
+                    # A Server that supports v2 signing can still predate the
+                    # automatic Send extension. Keep its signer interface live.
+                    if AUTO_SEND in body['capabilities']:
+                        body['capabilities'].remove(AUTO_SEND)
+                        items=[item for item in items if item['id'] not in raw_items]
+                        body['outbox']=items
+                        self.auto_send_retry=time.monotonic()+60
+                        continue
+                    if workflow_caps.intersection(body['capabilities']):
+                        body['capabilities']=[cap for cap in body['capabilities'] if cap not in workflow_caps]
+                        items=[item for item in items if item['id'] not in workflow_items]
+                        body['outbox']=items
+                        self.workflow_capability_retry=time.monotonic()+60
+                        continue
+                    if 'wallet_sync_offers_v1' in body['capabilities']:
+                        body['capabilities'].remove('wallet_sync_offers_v1')
+                        self.offer_capability_retry=time.monotonic()+60
+                        with self.store.edit() as saved:saved['sync_offer_server_support']=False;saved['sync_offers_received']=False;saved.pop('sync_offers',None)
+                        continue
+                if error.status in (404,405,501):
+                    self.unsupported=True
+                    with self.store.edit() as s:s['sync']='Wallet Server does not yet support vault/signing exchange. Public data and unsigned PSBT exports remain queued locally.'
+                    return
+                raise
+            except (ValueError,OSError) as error:
+                for item in items:
+                    if item['id'] in workflow_items:
+                        delivery(item,'unconfirmed',reason='timeout' if isinstance(error,TimeoutError) else 'transport',
+                                 started=started,quiet=True)
+                raise
         if 'wallet_sync_offers_v1' in body['capabilities']:
             with self.store.edit() as saved:saved['sync_offer_server_support']=True
         if self.cancelled():return
@@ -74,35 +187,67 @@ class Exchange:
         if not isinstance(r,dict) or set(r)!={'version','accepted','proposals'} or type(r['version']) is not int or r['version']!=1 or not isinstance(r['accepted'],list) or not isinstance(r['proposals'],list) or len(r['proposals'])>16:raise ValueError('Invalid Wallet Server exchange response.')
         sent={i['id'] for i in items}
         if any(not isinstance(k,str) or k not in sent for k in r['accepted']):raise ValueError('Wallet Server acknowledged an item that was not sent.')
+        for item in items:
+            if item['id'] in workflow_items and item['id'] not in r['accepted']:
+                delivery(item,'unconfirmed',reason='unacknowledged',started=started,quiet=True)
         # A valid acknowledgement is independent of unrelated proposals in this
         # response. Record delivery before processing a new proposal can fail.
         with self.store.edit() as saved:
             for key in r['accepted']:
+                withdrawn=next((item for item in withdrawal_items if item['id']==key),None)
+                if withdrawn:
+                    request=withdrawn['payload']['request_hash']
+                    if request in saved['desktop_withdrawals']:
+                        saved['desktop_withdrawals'][request]=True
+                    continue
+                terminal=next((item for item in terminal_items if item['id']==key),None)
+                if terminal:
+                    request=terminal['payload']['request_hash']
+                    if saved['desktop_signing'].get(request)=='declined':
+                        saved['desktop_signing'][request]='acknowledged'
+                    continue
                 item=saved['outbox'].pop(key,None)
                 if item and item['kind']=='transaction_builder_psbt':saved.setdefault('delivered_artifacts',{})[key]=item
                 if item and item['kind'] in ('partial_sign_result','broadcast_result'):
                     request=item['payload']['request_hash'];record=saved['completed'].get(request)
                     if record and record.get('outbox_id')==key:record.update(delivery='acknowledged',acknowledged_at=time.time())
-                    event('transaction.delivery','Wallet Server acknowledged '+('signed result' if item['kind']=='partial_sign_result' else 'broadcast result')+' · request='+request[:12])
+                    if key in workflow_items:delivery(item,'acknowledged',started=started)
+                    else:event('transaction.delivery','Wallet Server acknowledged '+('signed result' if item['kind']=='partial_sign_result' else 'broadcast result')+' · request='+request[:12])
         # List membership belongs to Wallet Server. Signed previews never grant local authority.
         from vault_policy import validate_proposal
         proposals=[]
         self.phase='proposal_validation'
         for p in r['proposals']:
+            if isinstance(p,dict) and p.get('kind')==WITHDRAW_KIND:
+                if (DESKTOP_WITHDRAW not in body['capabilities'] or set(p)!={'kind','version','request_hash'}
+                        or type(p['version']) is not int or p['version']!=1 or not hex_id(p['request_hash'],64)):
+                    raise ValueError('Invalid or unnegotiated Desktop workflow withdrawal.')
+                continue
             from direct_wallet_catalogue import SERVER_KINDS
             if self.store.read().get('direct_wallet_discovery') and isinstance(p,dict) and p.get('kind') in SERVER_KINDS and p.get('kind')!='wallet_sync_offers':continue
             # Record only a fixed known kind, never remote strings or payloads.
-            known={'wallet_sync_offers','wallet_mobile_verification','wallet_rename','wallet_rename_queue','builder_cancel','wallet_retire_cancel','wallet_sync_queue','wallet_archive_queue','wallet_transfer_preview','wallet_sync_preferences','wallet_setup_complete','wallet_setup_identity','node_identity','wallet_transfer','vault_sync','wallet_retire','wallet_setup','wallet_setup_policy','wallet_policy_refresh','sign_psbt_partial','broadcast_transaction','archive_wallet','destroy_disc','archive_cancel'}
+            known={'wallet_sync_offers','wallet_mobile_verification','wallet_rename','wallet_rename_queue','builder_cancel','wallet_retire_cancel','wallet_sync_queue','wallet_archive_queue','wallet_transfer_preview','wallet_sync_preferences','wallet_setup_complete','wallet_setup_identity','node_identity','wallet_transfer','vault_sync','wallet_retire','wallet_setup','wallet_setup_policy','wallet_policy_refresh','sign_psbt_partial','broadcast_transaction','archive_wallet','destroy_disc','archive_cancel',RAW_BROADCAST}
             self.proposal_kind=p.get('kind') if isinstance(p,dict) and p.get('kind') in known else 'unknown'
             if self.proposal_kind=='wallet_retire':
                 from retirement_phases import require_current
                 require_current(p)
             checked=validate_proposal(p)
+            if 'desktop_workflow' in checked:
+                required={'sign_psbt_partial':'desktop_workflow_sign_v2',
+                          RAW_BROADCAST:AUTO_SEND}.get(checked['kind'],'desktop_workflow_send_v2')
+                if checked['kind']==RAW_BROADCAST and checked['node_id']!=self.node_id:
+                    raise ValueError('Desktop broadcast relay is addressed to a different registered node.')
+                if required not in body['capabilities']:
+                    raise ValueError('Unnegotiated Desktop transaction workflow proposal.')
             from peer_compatibility import require_current
             require_current(self.store,checked)
             proposals.append(checked)
         self.phase='proposal_application'
         preference_reply=False
+        # Apply control messages before any normal proposal from the same reply.
+        for p in r['proposals']:
+            if isinstance(p,dict) and p.get('kind')==WITHDRAW_KIND:
+                self.store.withdraw_desktop(p['request_hash'])
         for p in proposals:
             self.proposal_kind=p['kind']
             if p['kind']=='builder_cancel':
@@ -115,11 +260,9 @@ class Exchange:
             self.proposal_kind=p['kind']
             if p['kind']=='wallet_sync_offers':
                 from sync_offers import apply
-                from approval_store import digest
                 apply(self.store,p,digest({'token':self.token}))
             if p['kind']=='wallet_sync_queue':
                 from sync_queue import apply_snapshot
-                from approval_store import digest
                 apply_snapshot(self.store,p['revision'],p['requests'],session=digest({'token':self.token}))
             elif p['kind'] in ('wallet_archive_queue','wallet_rename_queue'):self.store.receive(p)
         if LOCAL_ARCHIVES is not None and LOCAL_ARCHIVES.store.path==self.store.path:LOCAL_ARCHIVES.cancellations.observe(mark_only=True)
@@ -151,11 +294,12 @@ class Exchange:
             elif p['kind']=='node_identity':
                 if address:self.store.queue('node_identity',{'ipv6':address})
             elif p['kind'] not in ('wallet_sync_queue','wallet_archive_queue','wallet_rename_queue'):
-                self.store.receive(p)
+                if self.store.receive(p,terminal_capable=terminal_capable) and 'desktop_workflow' in p:
+                    approval_trace(p,digest(p),'sign_delivery' if p['kind']=='sign_psbt_partial' else 'broadcast_delivery','queued')
                 if p['kind']=='wallet_policy_refresh':
                     from policy_refresh_group import received
                     received(self.store,p)
-        if LOCAL_BROADCASTS is not None and LOCAL_BROADCASTS.store.path==self.store.path:LOCAL_BROADCASTS.start()
+        if LOCAL_BROADCASTS is not None and LOCAL_BROADCASTS.store.path==self.store.path:LOCAL_BROADCASTS.start(self.node_id if AUTO_SEND in body['capabilities'] else None,lambda:not self.cancelled())
         if previews:self.prepare_preview()
         self.phase='acknowledgement';self.proposal_kind='none'
         with self.store.edit() as s:

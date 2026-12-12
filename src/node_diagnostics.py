@@ -56,6 +56,12 @@ def snapshot(reason,workspace=None):
         except OSError:pass
         if workspace is not None:
             info.update(epoch=workspace.node_epoch,controller_present=workspace.node_controller is not None,node_thread_alive=bool(workspace.node and workspace.node.is_alive()),node_stop_set=bool(workspace.node_stop and workspace.node_stop.is_set()),connected=workspace.node_status.get('color')=='green',viewers=sum(p.poll() is None for p in workspace.viewers))
+        from memory_diagnostics import host, headroom, WATCH
+        WATCH.report(headroom(), 'node_diagnostics')
+        event('memory.system',json.dumps(host(),sort_keys=True))
+        if workspace is not None:
+            cache=getattr(getattr(getattr(workspace,'ops',None),'core',None),'mempool',None)
+            if cache is not None:cache.expire()
         event('node.diagnostics',json.dumps(info,sort_keys=True))
         for user in (True,False):event('node.service',json.dumps({'kind':'ordinary' if user else 'protected',**service(user)},sort_keys=True))
         if reason in ('ordinary_start','ordinary_failure','log_export','protected_export'):
@@ -80,6 +86,9 @@ def export_text():
     from activity_log import DiagnosticLog,event
     from protected_memory import inside
     snapshot('log_export')
+    from desktop_core_service import status
+    core=status()
+    event('desktop.core_service','Managed Core service: '+str(core['state'])+' / '+str(core.get('substate','')))
     if not inside():
         try:
             from secure_bridge import call

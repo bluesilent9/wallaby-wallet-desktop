@@ -1,12 +1,14 @@
 #!/usr/bin/python3
 """Build an Ubuntu 26.04 DEB without root or network dependencies."""
-import os,shutil,subprocess,hashlib,json
+import os,shutil,subprocess,hashlib,json,sys
 from pathlib import Path
 from release_check import release_version
 root=Path(__file__).resolve().parent.parent
+sys.path.insert(0,str(root/'src'))
+from desktop_version import BUILD, PACKAGE_VERSION
 version,build_number=release_version(root)
 inputs=hashlib.sha256()
-for folder in ('src','web','packaging'):
+for folder in ('src','web','wallet','packaging'):
  for p in sorted((root/folder).rglob('*')):
   if p.is_file() and '__pycache__' not in p.parts and p.suffix!='.pyc':inputs.update(str(p.relative_to(root)).encode()+b'\0'+p.read_bytes())
 for p in sorted(root.glob('*.md')):inputs.update(p.name.encode()+b'\0'+p.read_bytes())
@@ -14,7 +16,7 @@ for name in ('NOISE_LICENSE',):inputs.update((root/name).read_bytes())
 cache=root/'build/package-cache.json'
 try:cached=json.loads(cache.read_text()) if cache.exists() else {}
 except (OSError,ValueError):cached={}
-artifact=root/'dist'/('wallaby-agent_'+version+'_'+subprocess.check_output(['dpkg','--print-architecture'],text=True).strip()+'.deb')
+artifact=root/'dist'/(f'wallaby-wallet-desktop_{PACKAGE_VERSION}_'+subprocess.check_output(['dpkg','--print-architecture'],text=True).strip()+'.deb')
 if cached.get('inputs')==inputs.hexdigest() and artifact.is_file() and cached.get('artifact')==hashlib.sha256(artifact.read_bytes()).hexdigest():
  print('Current installer is unchanged and verified: '+str(artifact));raise SystemExit(0)
 stage=root/'build/package'
@@ -22,19 +24,22 @@ if stage.exists():shutil.rmtree(stage)
 def put(path,text,mode=0o644):
  p=stage/path;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text);p.chmod(mode)
 arch=subprocess.check_output(['dpkg','--print-architecture'],text=True).strip()
-put('DEBIAN/control',f'''Package: wallaby-agent
-Version: {version}
+put('DEBIAN/control',f'''Package: wallaby-wallet-desktop
+Version: {PACKAGE_VERSION}
+Provides: wallaby-agent
+Conflicts: wallaby-agent
+Replaces: wallaby-agent
 Section: utils
 Priority: optional
 Architecture: {arch}
 Maintainer: Wallaby Suite <347047153+bluesilent9@users.noreply.github.com>
-Depends: python3 (>= 3.11), openssh-client, systemd, xdg-utils, iproute2, python3-cryptography, python3-paramiko (>= 3.4), python3-zxing-cpp, python3-pil, util-linux
+Depends: python3 (>= 3.11), openssh-client, systemd, xdg-utils, iproute2, python3-cryptography (>= 44), python3-nacl (>= 1.4), python3-paramiko (>= 3.4), python3-dbus, kwallet6, python3-zxing-cpp, python3-pil, util-linux, python3-pyqt6, python3-pyqt6.qtwebengine, pkexec, polkitd, kdialog
 Suggests: systemd-resolved, pkexec, polkitd, python3-pyqt6, python3-pyqt6.qtwebengine, kdialog | zenity, xorriso, openssh-server, ufw
-Description: Wallaby Agent V2 Development
- Per-user IPv6 tunnels, read-only node RPC and local wallet authorisation.
- All tunnels are off on first install. Includes an HTML5 configuration page.
+Description: Wallaby Wallet Desktop Development Build {BUILD}
+ Locally installed Wallet and Agent interface with a protected Bitcoin worker.
+ Optional local Core service and separate server data and read-only node channels.
 ''')
-for folder in ('src','web'):
+for folder in ('src','web','wallet','packaging'):
  shutil.copytree(root/folder,stage/'usr/lib/wallaby-agent'/folder,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
 (stage/'usr/bin').mkdir(parents=True,exist_ok=True)
 subprocess.run(['gcc','-O2','-Wall','-Wextra','-Werror','-fPIE','-pie','-Wl,-z,relro,-z,now','-o',str(stage/'usr/bin/wallaby-agent'),str(root/'packaging/launcher.c')],check=True)
@@ -245,6 +250,7 @@ RestartSec=5
 ''')
 put('usr/lib/systemd/system/wallaby-agent-denials-v2@.service','''[Unit]
 Description=Wallaby Agent persistent archive and sync denial preferences for user %i
+PartOf=wallaby-agent-secure@%i.service
 
 [Service]
 Type=exec
@@ -371,38 +377,52 @@ RestrictAddressFamilies={families}
 [Install]
 WantedBy=default.target
 ''')
-put('usr/share/applications/wallaby-agent.desktop','''[Desktop Entry]
+put('usr/bin/wallaby-wallet-desktop',"#!/bin/sh\nexec /usr/bin/python3 -I -B /usr/lib/wallaby-agent/src/desktop_start.py \"$@\"\n",0o755)
+put('usr/share/applications/wallaby-wallet-desktop.desktop','''[Desktop Entry]
 Type=Application
-Name=Wallaby Agent Configuration
-Comment=Configure your secure connections and Bitcoin Core node
-Exec=wallaby-agent configure
-Icon=wallaby-agent
+Name=Wallaby Wallet
+Comment=Wallets, local authorisation and Bitcoin Core connectivity
+Exec=wallaby-wallet-desktop
+Icon=/usr/share/pixmaps/wallaby-wallet-desktop.png
 Terminal=false
-Categories=Utility;Settings;
+Categories=Office;Finance;
 StartupNotify=false
 ''')
-put('etc/xdg/autostart/wallaby-agent-bootstrap.desktop','''[Desktop Entry]
-Type=Application
-Name=Wallaby Agent startup
-Comment=Start the per-user server connectivity monitor
-Exec=wallaby-agent bootstrap
-Terminal=false
-NoDisplay=true
-X-KDE-autostart-phase=2
+put('usr/lib/systemd/user/wallaby-wallet-desktop-broker.service','''[Unit]
+Description=Wallaby Wallet public settings and local report storage
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B /usr/lib/wallaby-agent/src/desktop_broker.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=default.target
 ''')
+icon=stage/'usr/share/pixmaps/wallaby-wallet-desktop.png'
+icon.parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(root/'packaging/wallaby-wallet-desktop.png',icon)
+put('usr/share/icons/hicolor/scalable/apps/wallaby-wallet.svg',(root/'wallet/assets/logo.svg').read_text())
 put('usr/share/icons/hicolor/scalable/apps/wallaby-agent.svg',(root/'web/wallaby-agent.svg').read_text())
-for document in ('README.md', 'VALIDATION.md', 'AGENT_BUILD88_WALLET_HISTORY.md', 'AGENT_BUILD89_CURRENT_RELEASE.md','AGENT_BUILD90_CARDS_AND_SYNC.md', 'AGENT_PROTOCOL.md', 'APPROVAL_PROTOCOL.md', 'DISC_FORMAT.md', 'QR_CODE_LICENSE.md', 'NOISE_LICENSE'):
+for document in ('CLIENT_PROTOCOL.txt','LICENSE.txt','OPAQUE_LICENSE','README.md', 'VALIDATION.md', 'AGENT_BUILD88_WALLET_HISTORY.md', 'AGENT_BUILD89_CURRENT_RELEASE.md','AGENT_BUILD90_CARDS_AND_SYNC.md', 'AGENT_PROTOCOL.md', 'APPROVAL_PROTOCOL.md', 'DISC_FORMAT.md', 'QR_CODE_LICENSE.md', 'NOISE_LICENSE'):
  put('usr/share/doc/wallaby-agent/'+document,(root/document).read_text())
+put('usr/share/doc/wallaby-wallet-desktop/OPAQUE_LICENSE',(root/'OPAQUE_LICENSE').read_text())
 put('usr/lib/wallaby-agent/configure-renames',(root/'packaging/configure_renames.py').read_text(),0o755)
 put('DEBIAN/postinst','''#!/bin/sh
 set -e
 /usr/bin/python3 -I -B /usr/lib/wallaby-agent/configure-renames
 systemctl daemon-reload || true
 if [ -d /sys/kernel/security/apparmor ] && command -v apparmor_parser >/dev/null 2>&1; then apparmor_parser -r /etc/apparmor.d/wallaby-agent-protected; fi
+if command -v update-icon-caches >/dev/null 2>&1; then update-icon-caches /usr/share/icons/hicolor || true; fi
 if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q || true; fi
 exit 0
 ''',0o755)
-out=root/'dist'/f'wallaby-agent_{version}_{arch}.deb';out.parent.mkdir(exist_ok=True)
+out=root/'dist'/f'wallaby-wallet-desktop_{PACKAGE_VERSION}_{arch}.deb';out.parent.mkdir(exist_ok=True)
 # Source checkout modes must not become installed group-writable code.
 stage.chmod(0o755)
 for path in stage.rglob('*'):

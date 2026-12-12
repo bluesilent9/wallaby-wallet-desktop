@@ -40,6 +40,9 @@ def public_vault(v):
     return v
 
 def validate_proposal(p):
+    if isinstance(p,dict) and p.get('kind')=='desktop_broadcast_raw_v1':
+        from desktop_automatic_send import validate
+        return validate(p)
     if isinstance(p,dict) and p.get('kind')=='wallet_sync_offers':
         from sync_offers import validate
         return validate(p)

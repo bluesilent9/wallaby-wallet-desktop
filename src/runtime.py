@@ -1,5 +1,5 @@
 """Per-user worker, private status files and rootless systemd control."""
-PROCESS_BUILD='2.0.0~dev103'
+PROCESS_BUILD='2.0.0~dev143'
 import copy, json, os, random, signal, subprocess, tempfile, threading, time, sys
 from pathlib import Path
 from configuration import Config,SERVICES,discover_cookie
@@ -148,17 +148,32 @@ def _worker(kind):
         if failure and failure.code=='master_wait':
             publish('amber',str(failure),tunnel=False,stage='ssh');stop.wait(2);continue
         if fingerprint(Config().values)!=fingerprint(config):continue
+        if kind=='dashboard' and failure and failure.code=='port_busy':
+            # Even a real conflict may clear as the previous forward exits.
+            # Keep it visible and retry only the authenticated SSH forward.
+            publish('red',str(failure)+' Retrying automatically.',tunnel=False,stage=failure.stage,code=failure.code,retry_at=time.time()+3)
+            stop.wait(3);continue
         retry=(3 if kind=='node' else delay)+random.uniform(0,.3 if kind=='node' else 3)
         publish('red',str(failure)+' Retrying automatically.',tunnel=False,stage=failure.stage,code=failure.code,retry_at=time.time()+retry)
         stop.wait(retry);delay=min(300,delay*2)
     if not read_status(kind).get('lifecycle'):publish('red','Off',tunnel=False)
 
+def ensure_current_monitor():
+    """Replace an old loaded lifecycle controller before starting a workspace."""
+    ctl('daemon-reload')
+    try:installed=json.loads((runtime_dir()/'monitor-build.json').read_text()).get('version')
+    except (OSError,ValueError):installed=None
+    ctl('restart' if installed!=PROCESS_BUILD else 'start','wallaby-agent-monitor.service')
+
 def monitor():
     retire_jellyfin()
-    (runtime_dir()/'monitor-build.json').write_text(json.dumps({'version':'2.0.0~dev103','pid':os.getpid()}))
+    (runtime_dir()/'monitor-build.json').write_text(json.dumps({'version':'2.0.0~dev143','pid':os.getpid()}))
     stop=threading.Event();signal.signal(signal.SIGTERM,lambda *_:stop.set());signal.signal(signal.SIGINT,lambda *_:stop.set())
     from node_lifecycle import Lifecycle
+    from network_link_diagnostics import LinkDiagnostics
     lifecycle=Lifecycle()
+    link=LinkDiagnostics()
+    recovering=False
     master=None;current=None;attempt_started=0;due=0;delay=15;notice=None;reconciled=None;last_rpc=None;status=('red','Enter your server hostname or domain.');extra={}
     try:
         while not stop.is_set():
@@ -171,6 +186,7 @@ def monitor():
                 if master:master.close();master=None
                 (runtime_dir()/'master.json').unlink(missing_ok=True)
                 current=identity;due=0;delay=15;extra={}
+                recovering=False
             notice=request
             if reconciled!=cfg['enabled']:
                 for kind,on in cfg['enabled'].items():
@@ -184,7 +200,12 @@ def monitor():
                 except RuntimeError:pass
             last_rpc=rpc_settings
             now=time.monotonic()
-            if not cfg['hostname']:
+            if not any(cfg['enabled'].values()):
+                if master:master.close();master=None
+                (runtime_dir()/'master.json').unlink(missing_ok=True)
+                status=('red','Server connection is off.');extra={}
+                recovering=False
+            elif not cfg['hostname']:
                 status=('red','Enter your server hostname or domain.');extra={}
             elif master is None and now>=due:
                 status=('amber','Connecting to server · IPv6 preferred, IPv4 fallback…');extra={}
@@ -194,19 +215,28 @@ def monitor():
                 except Exception as error:
                     status=('red',str(describe('ssh',error)));master.close();master=None;due=now+delay;delay=min(300,delay*2)
             if master:
+                link.poll()
                 if master.alive():
                     meta=runtime_dir()/'master.json'
                     if not meta.exists():
                         fd,name=tempfile.mkstemp(dir=runtime_dir())
                         with os.fdopen(fd,'w') as f:json.dump(master.info(),f)
                         os.replace(name,meta)
+                        if recovering:
+                            link.ssh('recovered')
+                            recovering=False
                     status=('green','Authenticated server SSH connection established over '+master.family()+'.');extra={'address_family':master.family()};delay=15
                 elif master.process.poll() is not None or (runtime_dir()/'master.json').exists() or now-attempt_started>16:
+                    if (runtime_dir()/'master.json').exists():
+                        link.ssh('lost')
+                        recovering=True
                     failure=master.failure();status=('red',str(failure)+' Retrying automatically.')
                     extra={'stage':failure.stage,'code':failure.code,'retry_at':time.time()+delay}
                     master.close();master=None;(runtime_dir()/'master.json').unlink(missing_ok=True)
                     due=now+(2 if cfg['enabled']['node'] else delay)+random.uniform(0,.3 if cfg['enabled']['node'] else 3);delay=min(300,delay*2)
                 else:status=('amber','Connecting to server · IPv6 preferred, IPv4 fallback…')
+            if recovering and master is None:
+                link.poll()
             write_status('server',*status,tunnel=status[0]=='green',**extra)
             notify_approvals();stop.wait(1)
     finally:

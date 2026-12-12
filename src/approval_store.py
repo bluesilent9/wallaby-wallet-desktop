@@ -8,6 +8,18 @@ from pathlib import Path
 from configuration import Config
 
 MAX_ITEMS=128
+DESKTOP_TERMINAL_DECLINE='desktop_terminal_decline_v1'
+DESKTOP_WITHDRAW='desktop_workflow_withdraw_v1'
+WITHDRAW_KIND='desktop_workflow_withdraw'
+WITHDRAW_RECEIPT='desktop_workflow_withdrawn'
+
+
+def desktop_decline_item(key, terminal=True):
+    payload={'request_hash':key,'status':'denied','message':'Denied locally.'}
+    if terminal:
+        payload['terminal_unattempted']=True
+    return {'kind':'partial_sign_result','payload':payload}
+
 
 def digest(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
@@ -55,7 +67,7 @@ class Store:
                 if os.path.exists(name):os.unlink(name)
     def read(self):
         with self.edit() as s:return copy.deepcopy(s)
-    def receive(self,proposal):
+    def receive(self,proposal,*,terminal_capable=False):
         from vault_policy import validate_proposal
         p=validate_proposal(proposal)
         if p['kind']=='wallet_sync_offers':raise ValueError('Public wallet offers are not authorisation requests. Apply their authenticated snapshot separately.')
@@ -76,11 +88,30 @@ class Store:
             if p['kind']=='wallet_transfer' and p['direction']=='receive':
                 from sync_preferences import policy_id
                 if policy_id(p) in s.get('sync_exclusions',{}):return False
-            if key in s['denied'] or key in s['completed'] or key in s['pending']:return False
+            decision=s.get('desktop_signing',{}).get(key)
+            if (key in s['denied'] or key in s['completed'] or key in s['pending']
+                    or key in s.get('desktop_withdrawals',{}) or decision in ('declined','acknowledged')):
+                return False
+            if terminal_capable and self.persistence is not None and p['kind']=='sign_psbt_partial' and 'desktop_workflow' in p:
+                decisions=s.setdefault('desktop_signing',{})
+                if len(decisions)<4096:
+                    decisions.setdefault(key,'received')
             if p['kind']=='vault_sync' and digest(p['vault']) in s['vaults']:return False
             if len(s['pending'])>=MAX_ITEMS:raise ValueError('Authorisation queue is full.')
             s['pending'][key]={'proposal':p,'received':time.time(),'state':'pending'}
         return True
+    def withdraw_desktop(self, key):
+        from desktop_transaction_preparation import hex_id
+        if self.persistence is None or not hex_id(key,64):
+            raise ValueError('Desktop withdrawal requires durable protected storage and an exact approval hash.')
+        with self.edit() as saved:
+            record=saved['pending'].get(key) or saved['completed'].get(key)
+            if record:
+                proposal=record.get('proposal',{})
+                if 'desktop_workflow' not in proposal:
+                    raise ValueError('Desktop withdrawal cannot change an unrelated approval.')
+            saved.setdefault('desktop_withdrawals',{}).setdefault(key,False)
+            saved.get('desktop_signing',{}).pop(key,None)
     def deny(self,key):
         if self.read()['pending'][key]['proposal']['kind']=='wallet_retire':
             from lifecycle_preferences import deny
@@ -91,13 +122,19 @@ class Store:
             if s['pending'][key]['proposal']['kind']=='wallet_retire' and s['pending'][key]['state']!='pending':raise ValueError('This extinction operation was attempted or has an uncertain outcome. Inspect Core and reconcile it; it cannot be relabelled as an unstarted denial.')
             if s.get('active_transfer')==key:raise ValueError('Cancel the active transfer on Synchronisation first.')
             if s['pending'][key]['proposal']['kind']=='wallet_transfer':raise ValueError('Only Wallet Server can remove synchronisation requests. Uncheck a wallet to leave it pending.')
+            row=s['pending'][key]
+            decisions=s.get('desktop_signing',{})
+            if decisions.get(key)=='received' and row['state']=='pending' and not row.get('withdrawn') and key not in s['completed']:
+                decisions[key]='declined'
             row=s['pending'].pop(key)
             from denial_storage import display
             kind=row['proposal']['kind'];s['denied'][key]={'proposal':{'kind':kind},'wallet_name':display(row['proposal'])}
             result_kind={'sign_psbt_partial':'partial_sign_result','broadcast_transaction':'broadcast_result','wallet_transfer':'wallet_transfer_result','wallet_retire':'wallet_retirement_result'}.get(kind)
             if result_kind:
                 phase={'phase':row['proposal']['phase'],'manifest_hash':row['proposal']['manifest_hash']} if kind=='wallet_retire' and row['proposal'].get('version')==3 else {}
-                item={'kind':result_kind,'payload':{'request_hash':key,'status':'denied','message':'Denied locally.',**phase}};s['outbox'][digest(item)]=item
+                if decisions.get(key)!='declined':
+                    item={'kind':result_kind,'payload':{'request_hash':key,'status':'denied','message':'Denied locally.',**phase}}
+                    s['outbox'][digest(item)]=item
             if len(s['denied'])>MAX_ITEMS:raise ValueError('Denied request list is full; remove a record first.')
     def forget(self,key):
         with self.edit() as s:s['denied'].pop(key,None)

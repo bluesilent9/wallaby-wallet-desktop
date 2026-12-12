@@ -37,7 +37,7 @@ def snapshot(store,p):
             if p['revision']<old['revision'] or p['revision']==old['revision'] and digest(p)!=old['hash']:raise ValueError('Rename queue revision changed or went backwards.')
         active={digest(r):r for r in p['requests']}
         for k,r in list(s['pending'].items()):
-            if r['proposal']['kind']=='wallet_rename' and k not in active:
+            if r['proposal']['kind']=='wallet_rename' and k not in active and k not in s.get('desktop_local_requests',[]):
                 if r['state']=='pending':s['pending'].pop(k)
                 else:r['withdrawn']=True
         s['rename_queue']={'queue_id':p['queue_id'],'revision':p['revision'],'hash':digest(p)}
@@ -47,6 +47,7 @@ def snapshot(store,p):
             s['pending'][k]={'proposal':copy.deepcopy(r),'state':'pending','received':time.time()}
 
 def result(store,p,status,**evidence):
+    if digest(p) in store.read().get('desktop_local_requests',[]):return {'version':1,'request_id':p['request_id'],'rename_id':p['rename_id'],'status':status,**evidence}
     from setup_messages import sign
     message={'version':1,'queue_id':store.read().get('rename_queue',{}).get('queue_id'),'request_id':p['request_id'],'rename_id':p['rename_id'],'status':status,'wallet':p['wallet'],'new_wallet':p['new_name'],'storage':p['storage'],**evidence};store.queue('wallet_rename_result',sign(store,message));return message
 

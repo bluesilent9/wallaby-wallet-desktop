@@ -1,4 +1,4 @@
-"""The sole persistent Bitcoin preference exception: bounded, inert denial metadata.
+"""The sole persistent Bitcoin metadata broker for denials and opaque replay fences.
 
 The protected worker never gains a writable disk mount. A separate unprivileged
 service accepts this exact schema and writes only its fixed state directory.
@@ -17,7 +17,7 @@ def label(value):
     return value
 
 def validate(data):
-    if not isinstance(data,dict) or not {'version','revision','wallets'}<=set(data)<={'version','revision','wallets','retirements','request_denials'} or type(data['version']) is not int or data['version']!=1 or type(data['revision']) is not int or not 0<=data['revision']<2**63:raise ValueError('Invalid persistent denial list.')
+    if not isinstance(data,dict) or not {'version','revision','wallets'}<=set(data)<={'version','revision','wallets','retirements','request_denials','desktop_signing','desktop_withdrawals'} or type(data['version']) is not int or data['version']!=1 or type(data['revision']) is not int or not 0<=data['revision']<2**63:raise ValueError('Invalid persistent denial list.')
     records=data['wallets']
     if not isinstance(records,dict) or len(records)>128:raise ValueError('Denial list is full; remove an entry before adding another.')
     for key,row in records.items():
@@ -44,6 +44,15 @@ def validate(data):
     for key,row in denied.items():
         if not isinstance(key,str) or not HEX.fullmatch(key) or not isinstance(row,dict) or set(row)!={'policy_id','purpose','wallet_name'} or row['policy_id']!=key or row['purpose'] not in ('extinction','restoration'):raise ValueError('Invalid lifecycle denial.')
         label(row['wallet_name'])
+    signing=data.get('desktop_signing',{})
+    if (not isinstance(signing,dict) or len(signing)>4096
+            or any(not HEX.fullmatch(key) or value not in ('received','attempted','declined','acknowledged')
+                   for key,value in signing.items())):
+        raise ValueError('Invalid persistent Desktop signing decisions.')
+    withdrawals=data.get('desktop_withdrawals',{})
+    if (not isinstance(withdrawals,dict) or len(withdrawals)>4096
+            or any(not HEX.fullmatch(key) or type(acked) is not bool for key,acked in withdrawals.items())):
+        raise ValueError('Invalid protected Desktop withdrawal decisions.')
     if len(json.dumps(data,allow_nan=False).encode())>LIMIT:raise ValueError('Denial list exceeds its storage limit.')
     return copy.deepcopy(data)
 
@@ -53,17 +62,34 @@ def display(p):
     return label(value)
 
 def project(state,revision):
-    return validate({'version':1,'revision':revision,'wallets':copy.deepcopy(state.get('sync_exclusions',{})),**({'retirements':copy.deepcopy(state['local_retirements'])} if state.get('local_retirements') else {}),**({'request_denials':copy.deepcopy(state['request_denials'])} if state.get('request_denials') else {})})
+    data={'version':1,'revision':revision,'wallets':copy.deepcopy(state.get('sync_exclusions',{}))}
+    for label,key in (('retirements','local_retirements'),('request_denials','request_denials'),
+                      ('desktop_signing','desktop_signing'),('desktop_withdrawals','desktop_withdrawals')):
+        if state.get(key):
+            data[label]=copy.deepcopy(state[key])
+    return validate(data)
 
 def overlay(state,data):
     data=validate(data)
     state['request_denials']=copy.deepcopy(data.get('request_denials',{}))
     state['local_retirements']=copy.deepcopy(data.get('retirements',{}))
+    state['desktop_signing']=copy.deepcopy(data.get('desktop_signing',{}))
+    withdrawals=state['desktop_withdrawals']=copy.deepcopy(data.get('desktop_withdrawals',{}))
+    for key in withdrawals:
+        state['denied'].pop(key,None)
+        state['desktop_signing'].pop(key,None)
+    for key,item in list(state['outbox'].items()):
+        if (item['kind'] in ('partial_sign_result','broadcast_result')
+                and item['payload'].get('request_hash') in withdrawals):
+            state['outbox'].pop(key)
+
     state['sync_exclusions']={k:v for k,v in data['wallets'].items() if v.get('purpose')!='archive'};state.pop('archive_exclusions',None);state['sync_preferences_revision']=data['revision']
     from sync_preferences import policy_id
     for key,row in list(state.get('pending',{}).items()):
         p=row['proposal']
         from lifecycle_preferences import blocked
+        if key in withdrawals or state['desktop_signing'].get(key) in ('declined','acknowledged'):
+            state['pending'].pop(key);continue
         if row['state']=='pending' and blocked(state,p):state['pending'].pop(key);continue
         if row['state']=='pending' and p['kind']=='wallet_transfer' and p['direction']=='receive' and policy_id(p) in state['sync_exclusions']:
             state['pending'].pop(key);state.get('sync_choices',{}).pop(key,None);state.get('transfer_previews',{}).pop(key,None)
@@ -80,6 +106,7 @@ def strict_json(raw):
 class FileStore:
     """Fixed filenames; directory-FD operations reject symlink and path redirection."""
     FILENAME="denials.json"
+    LOCKFILE="denials.lock"
     validate=staticmethod(validate)
     initial=staticmethod(initial)
     def __init__(self,directory):self.directory=Path(directory)
@@ -100,9 +127,12 @@ class FileStore:
         finally:os.close(fd)
     def operation(self,request):
         if not isinstance(request,dict):raise ValueError('Invalid denial operation.')
+        method=request.get('method')
+        if type(self) is FileStore and method in ('read_broadcast_fences','pin_broadcast'):
+            return BroadcastFenceStore(self.directory).broadcast_operation(request)
         parent=self.directory_fd();lock=None
         try:
-            lock=os.open('denials.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_NONBLOCK,0o600,dir_fd=parent)
+            lock=os.open(self.LOCKFILE,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_NONBLOCK,0o600,dir_fd=parent)
             info=os.fstat(lock)
             if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or stat.S_IMODE(info.st_mode)!=0o600:raise ValueError('Unsafe denial lock.')
             fcntl.flock(lock,fcntl.LOCK_EX);old=self.read_at(parent)
@@ -124,6 +154,39 @@ class FileStore:
             os.close(parent)
     def read(self):return self.operation({'method':'read'})
     def commit(self,old,new):return self.operation({'method':'commit','expected_revision':old,'record':new})
+
+def validate_fences(record):
+    if (not isinstance(record,dict) or set(record)!={'revision','fences'}
+            or type(record['revision']) is not int or not 0<=record['revision']<2**63):
+        raise ValueError('Invalid replay fence revision.')
+    fences=record['fences']
+    if (not isinstance(fences,dict) or len(fences)>4096
+            or any(not isinstance(key,str) or not isinstance(value,str) or not HEX.fullmatch(key)
+                or not HEX.fullmatch(value) for key,value in fences.items())):
+        raise ValueError('Invalid broadcast replay fence.')
+    return copy.deepcopy(record)
+
+
+class BroadcastFenceStore(FileStore):
+    FILENAME='broadcast-fences.json'
+    LOCKFILE='broadcast-fences.lock'
+    validate=staticmethod(validate_fences)
+
+    @staticmethod
+    def initial():
+        return {'revision':0,'fences':{}}
+
+    def broadcast_operation(self,request):
+        old=self.read()
+        if request=={'method':'read_broadcast_fences'}:
+            return old
+        if set(request)!={'method','key','proposal'} or request['method']!='pin_broadcast':
+            raise ValueError('Invalid replay fence request.')
+        if request['key'] in old['fences']:
+            raise ValueError('A broadcast attempt is already pinned.')
+        new={'revision':old['revision']+1,'fences':{**old['fences'],request['key']:request['proposal']}}
+        return self.commit(old['revision'],new)
+
 
 def receive(sock,n):
     chunks=[]
@@ -150,7 +213,8 @@ class Client:
                 reply=strict_json(receive(s,n))
                 if set(reply)=={'error'}:raise ValueError('Denial storage refused the operation: '+str(reply['error']))
                 if set(reply)!={'result'}:raise ValueError('Invalid denial storage response.')
-                return self.validate(reply['result'])
+                validator=validate_fences if request['method'] in ('read_broadcast_fences','pin_broadcast') else self.validate
+                return validator(reply['result'])
         except (OSError,TimeoutError):raise ValueError('Persistent denial storage is unavailable. Restart the protected workspace after installing the complete Build 11 package; requests remain blocked until the list can be read.') from None
     def read(self):return self.operation({'method':'read'})
     def commit(self,old,new):return self.operation({'method':'commit','expected_revision':old,'record':new})

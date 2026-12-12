@@ -139,7 +139,7 @@ def handoff():
     from worker_upgrade import unsupported
     try:rows=call('diagnostics.export',timeout=15)
     except WorkspaceFailure as error:
-        # Pre-Build19 workers had no diagnostic stream to preserve.
+        # Pre-Build22 workers had no diagnostic stream to preserve.
         if unsupported(error):
             state=call('service_status',timeout=8)
             version=state.get('worker_version')

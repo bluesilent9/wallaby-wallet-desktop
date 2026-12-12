@@ -1,0 +1,1 @@
+The distributed @serenity-kit/opaque 1.1.0 client module is wallet/assets/opaque.js and contains embedded compiled WebAssembly. Its upstream Rust sources/toolchain are not included. See PROVENANCE.json for the exact upstream package and integrity. This directory supplies the upstream licence and API declarations.

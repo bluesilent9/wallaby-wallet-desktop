@@ -78,9 +78,9 @@ def ram_prepared():
     try:return root().is_dir() and root().stat().st_uid==os.getuid() and os.path.ismount(root()) and noswap_path(root())
     except OSError:return False
 
-def start():
+def start(require_core=True):
     from capabilities import require_node
-    require_node()
+    if require_core:require_node()
     # The native OS authorises a fixed root-owned preparation unit over D-Bus.
     # User-service seccomp filters imply no_new_privs, so pkexec cannot elevate
     # from the IPv6-restricted configuration service.
@@ -158,7 +158,7 @@ def prepare_stop(peer):
         if not unsupported(error):
             event('workspace.close','Safe close refused · '+error.code)
             raise
-        # A pre-Build21 worker has no argument-free close action. Its existing
+        # A pre-Build22 worker has no argument-free close action. Its existing
         # ui.close performs the same unfinished-work/delivery check, without a
         # fractional deadline, and closes only its tracked viewer children.
         try:call('ui.close',timeout=40)

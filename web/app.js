@@ -1,12 +1,13 @@
 'use strict';
+const embeddedDesktop=new URLSearchParams(location.search).get('embedded')==='1';
 const initialPage=location.hash.slice(1).split('|')[1]||new URLSearchParams(location.search).get('page')||'services';
 let token='',sessionPromise=null,state,initialized=false,busy=false,saving=false,saveTimer=null,saveError=false;
 let nodeFeedback=null,lastRecoveryNotice='',refreshPromise=null;
 const $=s=>document.querySelector(s),message=$('#message'),dirty=new Map(),ids={hostname:'hostname','ssh_user':'ssh-user','ssh_port':'ssh-port',identity_file:'identity',cookie:'cookie',rpc_port:'rpc-port'};
-history.replaceState(null,'',location.pathname);sessionStorage.removeItem('wallaby-access');
+history.replaceState(null,'',embeddedDesktop?location.pathname+location.search:location.pathname);sessionStorage.removeItem('wallaby-access');
 async function session(){if(!sessionPromise)sessionPromise=(async()=>{const r=await fetch('/api/session',{headers:{'X-Wallaby-UI':'1'},cache:'no-store'});if(!r.ok)throw Error('Could not establish the local Agent page session. Reload this page.');token=(await r.json()).token;})().finally(()=>sessionPromise=null);return sessionPromise;}
-async function api(path,body){if(!token)await session();let r;for(let attempt=0;attempt<2;attempt++){r=await fetch('/api/'+path,{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});if(r.status!==403||attempt)break;await session();}const data=await r.json();if(body&&path.startsWith('authorise/')&&!['local-wallets','wallet-history','retirement-evidence','review','delete-wallet-review'].includes(path.split('/')[1]))window.requestLocalWalletRefresh?.();if(!r.ok)throw Error(data.error||'Request failed.');return data;}
-function notify(error){message.textContent=error?error.message:'';}
+async function api(path,body){const acknowledged=window.captureDesktopApproval?.(path,body);if(!token)await session();let r;for(let attempt=0;attempt<2;attempt++){r=await fetch('/api/'+path,{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});if(r.status!==403||attempt)break;await session();}const data=await r.json();if(body&&path.startsWith('authorise/')&&!['local-wallets','wallet-history','retirement-evidence','review','delete-wallet-review'].includes(path.split('/')[1]))window.requestLocalWalletRefresh?.();if(!r.ok)throw Error(data.error||'Request failed.');acknowledged?.(data);return data;}
+function notify(error){message.textContent=error?error.message:'';window.desktopApprovalMessage?.(error);}
 function prerequisiteCommands(parent,support){
  let panel=parent.querySelector('.prerequisite-commands');
  if(!panel){panel=document.createElement('div');panel.className='prerequisite-commands';parent.append(panel);}

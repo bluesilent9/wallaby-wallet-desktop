@@ -1,0 +1,561 @@
+Build 44 paired contract: Wallet Server 57 advertises pinned_tunnel_mempool_version=1.
+Desktop uses the host-key-verified Server SSH tunnel for signed-out public
+Mempool reads, including on a fresh installation. This route accepts only
+sanitized public snapshot and exact TXID requests, without account credentials.
+The enrolled diagnostic and signed-in workflows use their existing permissions.
+Client Logs ZIPs contain only the available named log files.
+
+The owner-scoped Bitaroo setup endpoint is /api/bitaroo/sync with
+bitaroo_sync_version=1. Desktop submits a masked key or selected statement
+PDFs on click-away, not while editing the panel. The response contains status
+and sanitized activity, never a stored key or raw statement. New uploads retain
+parsed ledger data only. Pre-upgrade statement archives are not automatically
+deleted. Clean overlap and balance reconciliation need no separate Express
+warning; unmatched or unreconciled history is not silently committed.
+
+Previous paired contracts:
+
+Build 43 paired contract: Wallet Server 56 device guest v1 over the existing
+host-key-verified SSH application tunnel. A signed-in Desktop registers its
+installation identity before enrolling. Device challenges use the existing
+Ed25519 installation key in the wallaby-wallet-device-guest-v1 namespace.
+Signed-out capability is limited to public mempool snapshots, exact TXID
+status and projected Server diagnostics. Device bearer credentials stay in
+protected memory and are rebound after each SSH master generation change.
+The signed-in remote client logs contract assembles the ZIP on Desktop using
+targets, start and collect_result. Older compatible servers use result.
+Raw diagnostics from the requesting Desktop are never uploaded by this flow.
+
+Wallaby Wallet Desktop V1 Build 39
+
+The authenticated Server 53 prepare endpoint uses the existing v2 request
+and response formats. Desktop recognises the ten typed funding and review
+refusals only on HTTP 409 from prepare. The protected client displays fixed
+local text and treats these as pre-persistence refusals. The next explicit
+Next action after returning to the diagram creates a new immutable review.
+Other unconfirmed outcomes retain the existing reconciliation path.
+
+Wallaby Wallet Desktop V1 Build 38
+
+With pending_attempt_delete_v1:true, an authenticated Desktop posts only
+the immutable request_id to /api/client/v2/transaction-workflow/delete-pending.
+An exact versioned receipt is required before removing the local checkpoint.
+A lost response is retried only by an explicit click for the same ID.
+
+The protected node advertises desktop_workflow_withdraw_v1 and persists
+the exact approval hash before acknowledging with desktop_workflow_withdrawn.
+The hash prevents re-admission after restart. Queued results are suppressed
+and locally completed signing or broadcast history is preserved.
+
+Wallaby Wallet Desktop V1 Build 37
+
+Server 51 advertises remote_client_logs_policy:"authenticated_peers" and
+the existing version flags. A verified Desktop or enrolled protected
+node automatically signs its registration with remote_logs_version:1
+and polls its matching existing v1 transport. A signed-in Desktop can
+request redacted events from another online compatible installation.
+No role grant or device setting is required. An older Server that does
+not advertise the policy cannot use automatic remote diagnostics.
+The protected Desktop uses a narrow local broker for its signed
+challenge because the protected filesystem is read-only.
+
+Terminal denials use desktop_terminal_decline_v1 and terminal_unattempted
+on the existing partial_sign_result only after locally persisting denial
+without a possible signing attempt. The server must bind the first
+handoff and the result to the same authenticated installation. A pre-upgrade
+or unpinned request can report a generic denial, with no release of
+potentially signed funds. A verified safe cancel-group response is required
+before Desktop removes a terminal group. Older or otherwise unresolved
+transactions remain recoverable. Balance projections remain local.
+
+Wallaby Wallet Desktop V1 Build 36 — server handoff
+
+Build 36 uses the Server Build 47 wallaby_bitaroo_login_vault_contract.md.
+The new login credential slots are independent of the old API keys and of
+Wallaby's OPAQUE password and template vault. The protected Worker performs
+Argon2id and AES-256-GCM, binding ciphertext to verified server, Wallet
+account and Personal or SMSF slot. Wallet Server receives opaque ciphertext.
+The local renderer receives slot status only. Revision checks prevent a stale
+editor from replacing another change.
+
+Build 36 runs the report browser in the protected Desktop with no shared
+session. Direct app operations use only the official web UI. The Desktop
+requires manual 2FA and validates the visible account type and saved email
+before any download. The broker receives validated CSVs and fixed file names,
+without credentials or browser session state. The former Bitaroo API trial stays removed.
+Signed-out Mempool uses protected read-only local Core data.
+
+Clients follows the Wallet Server Build 45 wallaby_clients_contract.md.
+The Desktop requires capabilities.clients_inventory_version = 1 before
+using GET /api/client/v1/clients and the native signed presence endpoint.
+Both the authenticated OPAQUE Desktop and the protected Core node use
+the same dedicated installation Ed25519 key, in the wallaby-wallet-clients-v1
+namespace. The public key proves device correlation only. It grants no
+wallet, RPC, mobile pairing, SSH, signing or broadcast privileges.
+The signed claim uses the installed Desktop package version from
+desktop_version.py. A legacy Agent version cannot substitute for it.
+The key stays in the local private inventory directory and survives
+an ordinary package upgrade. Core reporting on the Agent port stays independent
+of app login and does not schedule RPC merely to read Clients metadata.
+
+The protected node and Desktop prove their roles independently. Server 45
+merges the roles only by matching device key and validates node RPC eligibility
+through its normal Core health data. A transient inventory failure does not
+alter the authenticated account or signing state. Servers without inventory
+v1 continue to provide their legacy node list. Desktop and mobile rows and
+their metadata are omitted for older Servers. Older Nodes notifications still
+open Clients. Removed Mobile Devices links open Connections. Paired mobiles
+remain under independent Server authentication and may report null MAC or
+version until the mobile protocol provides verified metadata.
+
+Build 28 uses desktop_automatic_send_v1.md with Wallet Server Build 42.
+The protected node negotiates desktop_workflow_auto_send_v1 only after
+confirming its local replay-fence broker supports the feature. The Desktop
+never falls back to the old manual Send endpoint. Confirmed v2 workflow
+receipts open the built-in Mempool lookup on the originating Desktop.
+
+Build 30 pairs with headless Wallet Server Build 44. The shared
+wallaby_salary_vault_contract.md specifies authenticated encrypted storage,
+migration and atomic password rotation. Desktop sends read-only requests for
+general calculation inputs and keeps salary values and derived calculations
+inside the protected Desktop. Salary-generated templates use the existing
+encrypted template vault. Mempool tracking and both Bitaroo export trials
+are handled by the local Desktop.
+
+Build 29 uses the same authenticated endpoints with Wallet Server Build 43.
+The separate desktop_ordinary_broadcast_v1.md contract describes Server 43's
+eligible ordinary nodes and one-time handoff via automatic_broadcast_v1. The
+drafting Desktop checks the same final binding and exact-ID status as Build 28.
+
+
+Build 22 keeps the existing Server and Agent protocols. A replacement node
+connection must finish fresh signed relay registration for its new token
+before directory, queue and channel actions. Desktop uses independent server
+reachability checks and reconciles an unconfirmed Prepare by reading the
+original logged-in workflow. It does not automatically repeat mutations.
+Desktop uses the version 2 workflow advertised by Server 37 or later.
+Server 39 adds fixed HTTP 409 codes to the same contract. Desktop maps
+recognised codes to local recovery instructions and keeps unknown codes
+blocked pending reconciliation. Pre-submit diagrams stay in memory. Build 22
+does not call the v1 transaction-draft resource below. Existing records remain
+available to earlier clients. The encrypted template vault and submitted workflow
+continuation use their existing storage.
+
+Build 26 changes the local signing interaction only. Server 41 keeps the
+same v2 requests, exact transaction and wallet bindings, and result proofs.
+The signer rechecks Core evidence and requires explicit review of the local
+payment details before approval. The signer no longer asks for an unsigned
+payment reference or exposes paired-mobile transaction verification. The
+independent final broadcast reference and separate Send approval applied to
+the historical manual route. Build 28 leaves already queued manual requests
+on that route. New Desktop Send uses the versioned automatic route only.
+
+Build 25 uses exact-ID status to verify pending signer and broadcast results.
+If the authenticated transaction_workflow_index_version capability equals 1,
+the Desktop reads the Server 41 pending index for display and cancellation
+eligibility. For a group with queued undelivered approvals, atomic
+cancel-group checks the same authorised ID immediately before release.
+Neither the index nor any status call receives template names or display
+numbers. The Desktop retains them in the account-scoped encrypted journal.
+
+Transaction diagnostic exports correlate workflows with the first 16 hex
+digits of SHA-256("wallaby-workflow-diagnostic-v1/" + request_id).
+For local approval and exchange use SHA-256("wallaby-approval-diagnostic-v1/"
++ approval request digest) with the same truncation. Inputs are exact
+lowercase ASCII hex. Events log fixed stages, outcomes and timing.
+
+Build 24 reads /api/client/v1/transaction-preview-inputs only when the
+authenticated capability transaction_preview_inputs_version equals 1.
+The request is a GET with no query or body and refreshes the same full
+account snapshot regardless of the diagram. The protected adapter retains
+the validated snapshot only in memory and ages it monotonically from the
+request. Rates, amounts, recipients, change and input selection stay in
+the installed Desktop until the existing explicit Next boundary. Older
+Server packages keep working with their existing workflow and report that
+diagram estimates are unavailable.
+
+Build 23 distinguishes leaving a review from cancellation. Window shutdown
+uses the existing bound cancel POST only for the current untouched review.
+Server 40 additionally advertises transaction_workflow_unconfirmed_cancel
+for a Prepare whose funding response is still pending. This uses the
+cancel-unconfirmed route with the original request ID and canonical intent
+hash and validates both fields in the acknowledgement. Older servers keep
+the recovery record when Prepare could not be confirmed. The Desktop never
+requests close-time release once signing may have been routed.
+
+Build 21 uses the same v2 contract as Build 20. It changes the Desktop signing UI and requires no Server 37 API change.
+
+Build 21 selects the isolated /api/client/v2/transaction-workflow protocol
+only when the authenticated capabilities reply advertises
+transaction_workflow_version: 2. The shared Desktop Transaction Workflow v2
+contract specifies the exact messages. The node negotiates
+desktop_workflow_sign_v2 and desktop_workflow_send_v2. The latter always
+requires separate local approval. Server 36 can keep the existing narrower
+v1 transport; the legacy web builder is never a fallback.
+
+Build 19 uses the shared Desktop Transaction Preparation API v1:
+  /api/client/v1/transaction-preparation
+and the desktop_preparation_sign_v1 Agent capability. The protected adapter
+accepts transaction_preparation_version as the integer 1 from the authenticated
+/api/client/v1/capabilities response to enable the explicit workflow. Omit the
+field if this endpoint or its checked signer routing is unavailable. Older
+servers continue to provide the independent encrypted drafts and templates they
+support. The client never falls back to the legacy web preparation routes.
+
+The originating desktop submits only after an explicit local review. It sends
+null inputs and auto change so no local node is required. The signing client
+rechecks all Core facts and requires its user to review the exact local payment.
+Build 26 removes the earlier manual unsigned payment reference. The server must route the desktop_review extension
+only to eligible desktop_preparation_sign_v1 signers. No broadcast path exists
+for this workflow.
+
+Build 18 requires no new server API. It opens the main template chooser at
+launch and sends a draft write only when the user explicitly saves a Desktop
+checkpoint. Ordinary editing and closing do not read, overwrite, or clear a
+server checkpoint. Explicit Resume uses the existing encrypted draft GET,
+and explicit Save keeps CAS semantics and shows a replacement confirmation
+when the editor was opened from a template and a checkpoint already exists.
+The Build 16 draft protocol below is unchanged.
+
+
+Catalogue labels in Build 17 require no Server 35 API changes. The Desktop
+matches existing authenticated account metadata using address_book.entries[].id
+and ownership[].id, inventory[].id or balance-report resource IDs. Descriptor
+summaries join through the Address Book source and descriptors.wallets[].id.
+Bitaroo Address Book records already identify the account kind and SMSF status.
+The source strings remain identifiers. No draft-specific query is added.
+
+
+Private Desktop Transaction Builder draft v1 (new Server implementation)
+
+Wallet Server Build 34 has no private draft resource. Its transaction builder,
+catalogue, preview, receive-address, fee, spendability, policy and preparation
+routes read or depend on the legacy browser workspace. Desktop Build 16 never
+uses those routes for a draft. The signed-in, installed client is responsible
+for load, edit, autosave, restore and clear. It derives the unfiltered wallet
+catalogue from its existing account data and converts amounts locally using a
+general BTC/AUD quote. No request is made with draft-dependent wallet IDs,
+amounts, addresses, fee choices, template references or preview data.
+
+Namespace and authorization
+
+Implement /api/client/v1/transaction-draft. Require an active, successful
+OPAQUE-authenticated Desktop API session and the existing transport and
+Host/Origin checks. The canonical server identity and stable account UUID
+come from the server session, never from the request. Use one separate opaque
+record per (server_id, account UUID), isolated from the legacy browser
+workspace, all browser template stores, and the encrypted template vault.
+This endpoint does not acquire a legacy builder lock, call a builder,
+create a workflow or write to any web draft. Legacy browser endpoints and
+their storage retain their current semantics. Never log bodies or envelopes.
+An encrypted draft can still disclose ciphertext length and update timing.
+
+GET /api/client/v1/transaction-draft
+  HTTP 200 application/json, Cache-Control: no-store
+  {"version":1,"server_id":"<64 lower-case hex>","revision":0,"draft":null}
+
+Return revision 0 only for an account with no draft record. For a saved draft,
+return its revision and opaque envelope. For a cleared draft, keep its
+revision and draft:null so a stale editor cannot resurrect it. A JSON HTTP
+404 tells an older client that the endpoint is unsupported. Authentication
+or service errors use appropriate 401/403/5xx responses. They never mean draft
+absence. A client that has seen a valid response will not switch to local
+storage if a later request fails.
+
+POST /api/client/v1/transaction-draft
+  Request exactly {"expected_revision":0,"draft":<envelope or null>}
+
+Under one durable transaction check that the session is still authenticated
+for this account and credential generation. Compare expected_revision to the
+stored revision, return HTTP 409 on mismatch, or replace only this account's
+record and increment revision by one. Reply with the committed GET structure.
+Clear is a CAS with a null draft and a retained, incremented revision. No
+revision wrapping, destructive reset, merging, or old-draft migration.
+Use integers (excluding booleans), 0 through 9,007,199,254,740,991. Reject
+out-of-range increments, extra fields, invalid types and request bodies or
+responses above 1,440,000 bytes.
+
+An envelope is exactly {"nonce":"<24 bytes>","ciphertext":"<18 to 1048592 bytes>"}.
+Both fields use canonical unpadded base64url. The server validates size and
+wire format only. The server does not obtain the key, inspect the draft, use
+the envelope as a transaction plan, or expose it through any legacy endpoint.
+Keep backup and restore permissions at the same account boundary. Preserve
+the opaque record and account vault across account password resets.
+
+Client encryption and storage behavior
+
+The sync key is derived from the authenticated template vault's random root,
+using a different HKDF purpose from template documents and password wrapping.
+On the first successful attempt to save a synced draft for an account without
+a template vault, the client provisions a wrapped root with an empty template
+collection using the existing vault CAS. Existing template-vault data stays
+untouched. Ordinary password change and native old-password recovery rewrap
+the same root and do not need to rewrite draft ciphertext.
+
+Define purpose as ASCII "wallaby-desktop-transaction-draft/v1/" + server_id +
+"/" + user_id + "/server". Derive 32 bytes via HKDF-SHA256, default zero salt,
+info purpose + "/key". Encrypt the canonical UTF-8 draft JSON with libsodium
+XChaCha20-Poly1305-IETF, random 24-byte nonce, combined ciphertext and tag.
+AAD is purpose + "/revision/" + ASCII decimal committed revision. Its
+plaintext is a bounded object with exactly draftId, nodes, edges and template.
+The node/edge shape follows the existing template-diagram schema. Template
+references (including template name) remain inside the ciphertext. A plaintext
+draft is limited to 1 MiB. A failed integrity check blocks edits and clearing.
+
+On an older server, Build 16 uses a separate local encrypted store, scoped to
+the verified account and server. This uses a distinct device-generated key and
+"/device" domain. A local draft already present remains on that desktop after
+a server upgrade. No automatic transfer, deletion or overwrite occurs. The
+desktop will use encrypted sync for new drafts when there is no active device
+draft and the server supports the endpoint. A copy of the whole local user
+profile can include the device key. As with the encrypted vault, the server
+controls availability; v1 cannot detect every replay of a consistent old
+snapshot to a fresh device.
+
+Preparation remains unavailable from private drafts in Build 16
+
+The endpoint above stores opaque drafts only. The Desktop has no route that
+prepares, signs, broadcasts, or cancels a live transaction from this editor.
+It also rejects legacy transaction-builder calls in the local adapter. Use
+the web interface to finish work already submitted through the legacy browser
+workflow.
+
+A future Desktop preparation API must bind the verified account and an
+explicitly approved submission to a separate Desktop workflow. Build 34's
+live spendability call takes the source resource, action, amount in sats and
+already-reserved sats. Its estimate/preview takes the sender and receiver
+resource IDs, payment amounts, fee contributions, maximum indicators, and
+optionally the selected preview edge. Its prepare accepts a diagram with
+resource IDs and positions, payment endpoints, satoshi amounts, fee rates
+and maximum flags. Build 34 resolves resource IDs to verified destination
+addresses/output scripts and selects confirmed UTXOs and change. Future
+preparation may need to disclose the payment destinations (or verified
+resource IDs that resolve to them), sources, amounts, maximum choices,
+fee rates and explicit vault/output policy where applicable. UI positions,
+template IDs, names and unsaved edits are unnecessary. Send any required fields
+only after the user reviews and explicitly requests preparation. Preserve
+Ownership, node readiness, vault/timelock, confirmed-funds, change, fee review,
+signer approval and broadcast checks. No automatic preview or preparation
+request is authorised by a draft save.
+
+
+Encrypted desktop template vault v1 (new server implementation required)
+
+Use the existing verified Wallet Server application API connection and OPAQUE
+session. No trusted-peer route is involved. Keep the browser template endpoints
+and storage unchanged. No legacy/payday import, deletion, or automatic migration.
+The desktop continues its existing local-only behavior on a JSON 404 from the
+new GET endpoint. HTTP errors, malformed data, conflicting versions and a
+locked vault are not equivalent to an absent vault.
+
+Authentication and storage
+
+Require an active, password-authenticated OPAQUE desktop workspace and all
+existing Host/Origin and protected transport checks. Scope every operation using
+the authenticated session's stable user UUID and the persistent OPAQUE server
+identity. Do not accept user or server identity from the client body. Store one
+opaque record per (server_id, user_id), with an integer revision and an envelope.
+Use separate storage from legacy templates and disable caching. Restrict reads,
+writes and backups to the service's existing authenticated/administrative
+boundaries. Never log request bodies, auth records, envelopes, or passwords.
+Support bounded backups that keep identity, auth record and vault paired.
+Importing or restoring a profile must not replace an unrelated account's vault.
+
+GET /api/client/v1/template-vault
+
+Reply HTTP 200, application/json:
+  {"version":1,"server_id":"<64 lower-case hex>",
+   "password_change":true,"vault":null}
+A positive vault object is {"revision":1,"envelope":{...}}. A null vault is an
+authoritative absent record only after authorization. "password_change" is a
+boolean. Use false unless the atomic password change endpoints below are
+available. Older servers may return JSON HTTP 404 for the unknown endpoint.
+
+POST /api/client/v1/template-vault
+
+Body {"expected_revision":0,"envelope":{...}}. Require both fields exactly.
+Use 0 only for creation when the account has no vault. In a single durable
+transaction compare the expected revision to the current revision, replace
+only on match, and increment the revision by one. Return the same schema as
+GET with the committed value, HTTP 409 on mismatch. No delete or reinitialise
+operation exists. An existing vault_id is immutable. A normal template edit
+changes data and preserves the wrap. A recovery rewrap changes the wrap and
+preserves data exactly. Reject attempts to change both an existing record's
+wrap and data in one generic POST. Empty template collection remains an
+encrypted vault. Re-check the verified session and its credential generation
+under the commit lock. Concurrent changes and rewraps must share this CAS.
+
+Envelope and limits
+
+Envelope fields exactly: {"vault_id":"<32 lower-case hex>",
+  "wrap":{"salt":"<16 bytes>","nonce":"<24 bytes>","ciphertext":"<48 bytes>"},
+  "data":{"nonce":"<24 bytes>","ciphertext":"<18 to 1048592 bytes>"}}
+Byte fields are canonical unpadded base64url. Reject other fields, invalid
+encoding, malformed revisions (including booleans), and JSON bodies/responses
+above 1,440,000 bytes. Revisions range from 1 to 9,007,199,254,740,991; fail on
+overflow. Template records and names are never visible in this API. The server
+does not derive keys or interpret the plaintext.
+
+Cryptographic format (desktop only)
+
+Scope is the ASCII string server_id + "/" + user_id. The AAD is ASCII
+"wallaby-desktop-template-vault/v1/" + scope + "/" + vault_id + "/" + purpose.
+Use purpose "wrap" for wrapping exactly 32 random bytes of vault key. Derive
+the wrapping key with Argon2id v1.3, UTF-8 password (no normalization),
+16 random salt bytes, memory 65,536 KiB, 3 iterations, 4 lanes, 32 output
+bytes, associated data ASCII "Wallaby Desktop Template Vault v1". Every
+successful rewrap uses a fresh salt. Use purpose "document-key" as HKDF-SHA256
+info, default zero salt and 32 output bytes, deriving the document key from
+the vault key. Encrypt wrapping and document separately with XChaCha20-
+Poly1305-IETF and independent OS-generated 24-byte random nonces. Use purpose
+"templates" for the document AAD and the library's ciphertext followed by tag
+representation. The document is a UTF-8 JSON array with up to 128 rows and
+1,048,576 plaintext bytes. Each row contains id (32 lower-case hex), revision,
+name, updated_utc (ISO 8601 with offset) and diagram (existing template shape).
+The desktop uses a local sync: prefix for UI references. Build 16 includes
+these references only in encrypted Desktop drafts. The vault is separate from
+transaction preparation and signing.
+
+Normal account password change (all three routes are POST)
+
+Routes below extend /api/client/v1/template-vault. Require a fresh successful
+OPAQUE sign-in for this same session (within 120 seconds). Use HTTP 428 for
+a valid session needing fresh proof and existing 401/403 rules for invalid
+sessions. Bind each challenge to the session, user, server identity and
+current OPAQUE credential generation. Use cryptographic random IDs, rate
+limits and bounded state; expire and consume each challenge once.
+
+  /password/begin
+    Request {"request":"<OPAQUE registration request>"}.
+    Return {"id":"<challenge>","response":"<registration response>",
+            "server_id":"<identity>","user_id":"<account UUID>"}.
+  /password/prove
+    Request {"id":"<begin challenge>","record":"<new OPAQUE record>",
+             "request":"<login start against new record>"}.
+    Start OPAQUE against the candidate record and return the same schema with
+    a new challenge ID and the new-record login response.
+  /password/commit
+    Request {"id":"<prove challenge>","request":"<new OPAQUE finish proof>",
+             "expected_revision":0,"envelope":null}.
+    Verify the new-record OPAQUE proof and validate the whole request. A user
+    with a vault must send its current revision and a rewrapped envelope.
+    Verify that vault_id and encrypted data match the existing record exactly.
+    A user without a vault must send revision 0 and null. In one durable
+    transaction commit the new OPAQUE record and the vault CAS together.
+    A stale revision or credential generation returns HTTP 409 without
+    changing either record. A successful commit returns the vault GET schema
+    with the committed vault, or null if absent. Preserve the committing
+    session with its new credential generation, invalidate other sessions and
+    clear its recent-proof authorisation. Bound authentication messages to
+    the existing validated OPAQUE wire alphabet and 4096 characters each.
+
+Administrative reset changes/revokes only the OPAQUE credential and prior
+sessions. Preserve the same stable account ID, server identity, vault revision
+and encrypted envelope. A reset never resets or creates the vault. The desktop
+can then recover using the previous password in a native Qt dialog. The old
+password, decrypted key, names and templates are never sent in recovery; only
+the new wrapping envelope is submitted. The previous password is not stored
+by this recovery flow.
+
+A holder of any copied encrypted wrap has an offline guessing test, even
+without access to Wallet Server. Argon2id increases the cost of each guess.
+Fresh salts do not revoke stolen historical wraps. CAS protects concurrent
+writers on a correct server; a server that deliberately withholds data or
+replays a whole consistent old record to a brand-new desktop cannot be
+detected cryptographically by v1.
+
+
+Build 14 uses the existing authenticated GET /api/logs endpoint for server diagnostics. The server keeps its existing account login requirement. Client log downloads and Core startup are local operations. No server update is required for Build 14. The desktop automatically starts the existing node registration service when both Core and Wallet Server connections are enabled. Earlier optional metadata and capability handoffs follow.
+
+
+NEW: pre-login account date of birth (additive JSON field)
+The existing GET /api/family response for a session with no logged-in user currently filters each users entry to id, name, colour and gender. Add date_of_birth to this allowlist when the stored user has it:
+
+{"users":[{"id":"32 hex user id","name":"Alice","colour":"green","gender":"female","date_of_birth":"03/03/1993"}],"user":null,...}
+
+Use the existing stored DD/MM/YYYY representation, not a new format. Omit the field, or use null, for a user without a stored birth date. Do not invent a date. Do not add password records, hashes, credentials, hidden profile data or other fields. The user explicitly requested this birth date to appear on the pre-login account chooser. This exposes the field to anyone already able to obtain that existing pre-login response over the server's normal access boundary.
+
+In launch_wallaby_wallet_server.py Build 31, Session.family() has an unauthenticated-user branch filtering keys to ('id','name','colour','gender'). Extending that tuple with 'date_of_birth' is sufficient. Existing web clients continue to work unchanged. Add a regression check for a dated user and an undated user before login, and confirm the normal authenticated family response is unchanged.
+
+The Desktop already accepts the optional field and otherwise shows Date of birth not provided. No new endpoint, authentication exchange, session-token format, peer transport or Core RPC command is required for the remaining Build 4 changes. Remembered credentials and connection choices stay on the desktop. The existing /api/logout endpoint is used when reachable; local logout also forgets credentials while offline.
+
+Previously proposed optional capability endpoint follows (still applicable):
+
+WALLABY WALLET DESKTOP V1 BUILD 2 — SERVER CHAT HANDOFF
+
+Scope
+The Desktop is a locally installed client. Keep the current web interface, OPAQUE endpoints, API behaviour, and Agent node interface working while the client is tested. Do not serve client HTML, JavaScript, CSS, executable modules, commands or private-key operations through the new endpoint.
+
+The client already supports Wallet Server V1 Build 31's JSON APIs. It bundles the UI and OPAQUE module locally. The legacy JSON API remains supported. The vault and optional password-change endpoints above enable Build 15 sync.
+
+Requested server addition: accurate node connectivity status
+
+GET /api/client/v1/capabilities
+Authentication: the existing X-Session-Token browser/API session, after OPAQUE login. Require a logged-in user. Apply existing Host/Origin and session checks. Return JSON, Cache-Control: no-store. Do not mark notifications read or start discovery, RPC calls or other work merely to produce this response.
+
+Successful response (all five fields required):
+{
+  "protocol": "wallaby-wallet-client",
+  "version": 1,
+  "server_id": "<the same 64 lowercase hex identity used by password_auth OPAQUE>",
+  "node_connected": true,
+  "node_ready_for_builders": false
+}
+
+node_connected means at least one live node/Agent is currently connected to THIS server. Use the live registry and normal expiry rules; remembered/offline nodes do not count. A node can be connected while its chain is still synchronising, so this flag must not be an alias for ready_for_builders().
+
+node_ready_for_builders is the existing ready_for_builders() result. Never report it true when node_connected is false. The server continues to enforce transaction/wallet-building safety independently, including complete history and synchronisation requirements. A visible/enabled page is not authority to build or sign.
+
+Unauthenticated responses: existing 401/403 JSON convention. Unknown protocol versions must not return executable fallback pages. The Desktop falls back conservatively to the existing family.node_ready flag when the endpoint is not implemented. This fallback means synchronising connected nodes do not yet unlock every page under the user's exact connected-node rule. The addition above resolves that distinction without changing the web interface.
+
+Application identification
+The client sends these advisory headers on its data API and node calls:
+X-Wallaby-Application: wallet-desktop
+X-Wallaby-Application-Version: 1.0.0~dev27
+
+The legacy X-Wallaby-Agent-Version compatibility header is 2.0.0~dev130 for the inherited Agent protocol so Build 31's Agent minimum-version checks keep working. The product release is Wallet Desktop V1 Build 19. If desired, display the new application headers separately from the Agent protocol version in node cards. Do not use these unauthenticated strings as identity or permission grants; SSH/session authentication remains authoritative.
+
+Transport separation
+- Client data API: current loopback Wallet Server port 38951, reached through strict-host-key-checked SSH.
+- Server-to-node advisory/read interface: existing Agent port 56443, separate SSH channel and protocol.
+- Local Bitcoin RPC credentials remain on the client. Core is not exposed directly to the server.
+- The server cannot address the Desktop's local /desktop/api namespace or protected Unix worker socket.
+- The local RPC method/parameter allowlist remains mandatory. No wallet mutation, private descriptor export, unlocking, signing or generic command execution is permitted through node RPC. User-reviewed proposals remain distinct from RPC commands and retain the existing independent local approval checks.
+
+Templates during transition
+Browser /api/templates APIs continue to use legacy server templates. The desktop keeps its previous local store for existing entries and for servers without vault support. It stores new templates in the encrypted vault when supported. Build 16 saves Desktop drafts in the separate private draft resource described above.
+
+For Salary Builder, the desktop uses the existing /api/salary/calculate request without sending the template name. It saves the returned funding_template.diagram in its encrypted vault or local fallback. Existing saved payday templates stay where they are. Browser Salary Builder is unchanged.
+
+Reports during transition
+Continue the existing CGT computation and /api/report JSON dataset. Desktop stores the complete received report and annual_reports/event graph data locally, atomically replacing the previous completed run for that server/user. The renderer does not load /api/export HTML; its HTML exports are constructed from installed code and the local JSON dataset. Server report computation, source/replay structures and saved web reports are unchanged.
+
+Login and accounts
+Continue the existing OPAQUE suite opaque-serenity-1.1.0-argon2id-m65536-t3-p1 and existing session-token rotation. The Desktop fixes the Argon2 parameters locally and rejects a changed OPAQUE server identity during a connection. It has no pre-login registration, user creation, profile bootstrap or password-registration flow. Those remain on the web interface. After login, existing account-management APIs remain available.
+
+No server source was modified and nothing was published to GitHub for this build.
+
+Design references consulted
+Bitcoin Core RPC security: https://github.com/bitcoin/bitcoin/blob/master/doc/JSON-RPC-interface.md
+Core configuration precedence and settings.json: https://github.com/bitcoin/bitcoin/blob/master/doc/bitcoin-conf.md
+Reported pruning state: https://bitcoincore.org/en/doc/25.0.0/rpc/blockchain/getblockchaininfo/
+Qt renderer boundaries: https://doc.qt.io/qt-6.11/qtwebengine-security.html
+
+Build 36 remote diagnostics and Clients coordination
+-----------------------------------------------------
+Desktop uses wallaby_remote_logs_contract.md version 1. The existing
+authenticated device proof includes remote_logs_version:1 only on Servers
+advertising that contract. The existing local and Server downloads are
+independent. Targets export only allowlisted operation/outcome pairs; no raw
+local log contents or diagnostic references cross the wire. Administrator
+grants are configured privately on Server 48. Verified pre-sign-in version
+metadata comes from the pinned SSH tunnel and is cleared on disconnect.
+
+For combined device cards Desktop consumes desktop_signed_in: true in the
+read-only Clients inventory. The server should emit this Boolean for an
+authenticated desktop presence already visible to the requesting account
+after the matching device proof is merged with node presence. Remove the
+flag when that Desktop session leaves, expires, or loses its proof. Keep
+client_version from verified Desktop or node registration (prefer a valid
+current Desktop version for a merged card; never substitute Agent version).
+Absence of metadata leaves the older single-icon or Not reported behaviour.

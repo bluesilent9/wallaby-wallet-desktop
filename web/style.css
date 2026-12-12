@@ -208,3 +208,24 @@ dialog video{display:block;width:min(720px,75vw);max-height:60vh;background:#102
 .sync-queue{width:100%;min-width:1080px;table-layout:auto;display:table}.sync-queue .sync-column-actions{width:1%}.sync-queue td:last-child,.sync-queue th:last-child{text-align:right;white-space:nowrap}.sync-queue td:last-child button{white-space:nowrap;margin-left:auto}.sync-queue td:nth-child(3) select{width:100%;min-width:195px;max-width:none}.sync-queue .sync-signer span{display:block}.sync-queue td{padding-top:12px;padding-bottom:12px}
 
 .sync-queue tr.sync-advisory{background:#ecefed;color:#626b66}.sync-queue tr.sync-advisory.selected-row{background:#e2e6e3}
+
+.desktop-embedded>aside,.desktop-embedded #protected-processing{display:none!important}.desktop-embedded>main{margin:0!important;width:100%;max-width:none}.desktop-embedded .sidebar-count{font-size:0}.desktop-embedded .sidebar-count:not(:empty){width:7px;height:7px;background:#bc3333;border-radius:50%}
+
+.desktop-embedded>main{padding:0!important}.desktop-embedded>main>header{display:none!important}
+.desktop-history-only #page-synchronisation> :not(#transfer-content){display:none}
+.desktop-history-only footer{display:none}
+
+.desktop-approval-cards .authorise-workbench{display:block}
+.desktop-approval-cards .authorise-review-pane{padding:0;border:0;background:transparent}
+.desktop-approval-cards .authorise-review-pane>.authorise-panel-title{display:none}
+.desktop-approval-cards .authorise-review-pane:not(:has(#transaction-deliveries>*)){display:none}
+.desktop-approval-cards #approval-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;margin:18px 0}
+.desktop-request-card{display:grid;gap:8px;text-align:left;align-content:start;padding:16px;min-height:116px;border:1px solid;border-radius:12px;font:inherit;overflow-wrap:anywhere}
+.desktop-request-card small{font-size:.82em}
+.desktop-request-card.request-awaiting{background:#fbe6e3;border-color:#d49891;color:#79342c;cursor:pointer}
+.desktop-request-card.request-awaiting:hover,.desktop-request-card.request-awaiting:focus-visible{background:#f6d7d2}
+.desktop-request-card.request-complete{background:#e5f2e5;border-color:#9abfa2;color:#244d35}
+#desktop-approval-modal{width:min(820px,calc(100% - 40px));max-height:calc(100% - 36px);overflow:auto;padding:18px;border:1px solid #adc4b5;border-radius:16px;background:#f7faf6;color:#22382c;box-shadow:0 16px 52px #131d1770}
+#desktop-approval-modal::backdrop{background:#12261d75}
+#desktop-approval-modal h3:focus{outline:none}
+#desktop-approval-modal .approval-item{margin:10px 0 0}

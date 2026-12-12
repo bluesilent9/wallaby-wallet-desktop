@@ -67,11 +67,16 @@ class Channel:
         if kind=='pong':return
         self.owner.application(self,record)
 
+class RelayConnectionChanged(Exception):
+    """A relay call belonged to a superseded authenticated connection."""
+
+
 class Peers:
     def __init__(self,store,persistence=None,role='agent'):
         from peer_storage import Client
         self.device_name=__import__('socket').gethostname()[:128]
         self.store=store;self.persistence=persistence or Client();self.lock=threading.RLock();self.channels={};self.invitations={};self.pending={};self.outgoing={};self.bulk_frames=set();self.acks=[];self.seen_ids={};self.agreements={};self.listeners=[];self.error='';self.registered=False;self.last_directory=[];self.closed_reports=[];self.backpressured_until=0;self.importing=None;self.stop=threading.Event();self.rpc=None;self.thread=None
+        self.relay_lock=threading.Lock();self.relay_binding=None;self.relay_generation=0
         saved=self.persistence.read()
         if saved['private_key'] is None:
             saved['private_key']=b64(X25519PrivateKey.generate().private_bytes(serialization.Encoding.Raw,serialization.PrivateFormat.Raw,serialization.NoEncryption()));saved['revision']+=1;self.persistence.commit(saved['revision']-1,saved)
@@ -275,21 +280,57 @@ class Peers:
         pending=[{'id':i,'role':c.peer['role'],'fingerprint':fingerprint(c.peer['identity_key']),'identity_key':c.peer['identity_key'],'channel_code':c.handshake_hash,'expires_at':int(time.time()+max(0,120-(time.monotonic()-c.created)))} for i,c in self.pending.items()]
         connecting=[{'role':c.peer['role'],'message':'Authenticating scanned QR and waiting for the other device.'} for ident,c in self.channels.items() if ident not in saved['pairs'] and ident not in self.pending]
         return {'identity':self.identity,'pairs':rows,'pending':pending,'connecting':connecting,'error':self.error,'registered':self.registered}
-    def connect(self,rpc):
-        self.rpc=rpc
-        if not self.thread or not self.thread.is_alive():
-            self.diagnostic('relay_attached','Peer service attached to the authenticated node connection')
-            self.stop.clear();self.thread=threading.Thread(target=self.run,daemon=True,name='encrypted-peer-relay');self.thread.start()
-    def control(self,kind,fields):
-        challenge=self.rpc({'action':'challenge'})
+    def connect(self,rpc,*,binding):
+        with self.relay_lock:
+            if binding!=self.relay_binding:
+                self.relay_binding=binding
+                self.relay_generation+=1
+                self.registered=False
+            self.rpc=rpc
+            if not self.thread or not self.thread.is_alive():
+                self.diagnostic('relay_attached','Peer service attached to the authenticated node connection')
+                self.stop.clear()
+                self.thread=threading.Thread(target=self.run,daemon=True,name='encrypted-peer-relay')
+                self.thread.start()
+
+    def require_relay_generation(self,generation):
+        if generation!=self.relay_generation:
+            raise RelayConnectionChanged()
+
+    def control(self,kind,fields,*,rpc=None):
+        call=self.rpc if rpc is None else rpc
+        challenge=call({'action':'challenge'})
         if challenge.get('endpoint_id')!=self.identity['endpoint_id'] or challenge.get('role')!=self.identity['role'] or not hexid(challenge.get('challenge')):raise ValueError('Server returned a different relay identity.')
         message={'protocol':PROTOCOL,'version':1,'kind':kind,'endpoint_id':self.identity['endpoint_id'],'role':self.identity['role'],'challenge':challenge['challenge'],**fields}
-        return self.rpc({'action':kind,'proof':sign(self.store,message,CONTROL)})
+        return call({'action':kind,'proof':sign(self.store,message,CONTROL)})
+
     def tick(self):
         self.prune_local()
-        if not self.registered:
-            self.control('register',{'noise_public_key':self.identity['noise_public_key'],'cipher_suite':CIPHER});self.registered=True
-        directory=self.rpc({'action':'directory'})['endpoints']
+        with self.relay_lock:
+            callback=self.rpc
+            generation=self.relay_generation
+            registered=self.registered
+
+        def call(value):
+            with self.relay_lock:
+                self.require_relay_generation(generation)
+            try:
+                return callback(value)
+            finally:
+                with self.relay_lock:
+                    self.require_relay_generation(generation)
+
+        if not registered:
+            result=self.control('register',{'noise_public_key':self.identity['noise_public_key'],'cipher_suite':CIPHER},rpc=call)
+            if result!={'endpoint_id':self.identity['endpoint_id'],'registered':True,'cipher_suite':CIPHER}:
+                raise ValueError('Wallet Server did not confirm this signed relay registration.')
+            with self.relay_lock:
+                self.require_relay_generation(generation)
+                self.registered=True
+            # Announce existing live channels against the new registration.
+            for channel in list(self.channels.values()):
+                channel.reported=float('-inf')
+        directory=call({'action':'directory'})['endpoints']
         if not isinstance(directory,list) or len(directory)>256:raise ValueError('Oversized untrusted peer directory.')
         self.last_directory=directory
         saved=self.persistence.read()
@@ -303,7 +344,7 @@ class Peers:
             from node_client import HTTPFailure
             for value in list(self.outgoing.values())[:16]:
                 if value['id'] in self.bulk_frames or getattr(self,'direct',None) and self.direct.holds(value):continue
-                try:self.rpc({'action':'send','frame':value})
+                try:call({'action':'send','frame':value})
                 except HTTPFailure as error:
                     if error.safe_reason!='relay_busy':raise
                     self.backpressured_until=time.monotonic()+5;self.error='Wallet Server relay is full. The encrypted transfer is paused safely; no wallet operation is repeated.';break
@@ -312,22 +353,22 @@ class Peers:
             current=self.channels.get(c.peer['endpoint_id'])
             if not any(r.get('endpoint_id')==c.peer['endpoint_id'] for r in directory) or current and current.id!=c.id:
                 self.closed_reports.remove(c);continue
-            self.control('channel',{'peer_id':c.peer['endpoint_id'],'peer_role':c.peer['role'],'peer_noise_public_key':c.peer['noise_public_key'],'channel_id':c.id,'handshake_hash':c.handshake_hash,'state':'closed','paired_by_qr':True});self.closed_reports.remove(c)
-        frames=self.rpc({'action':'receive'})['frames']
+            self.control('channel',{'peer_id':c.peer['endpoint_id'],'peer_role':c.peer['role'],'peer_noise_public_key':c.peer['noise_public_key'],'channel_id':c.id,'handshake_hash':c.handshake_hash,'state':'closed','paired_by_qr':True},rpc=call);self.closed_reports.remove(c)
+        frames=call({'action':'receive'})['frames']
         if not isinstance(frames,list) or len(frames)>16:raise ValueError('Oversized untrusted relay delivery.')
         for value in frames:
             try:self.accept(value,directory)
             except Exception:self.connection_error('peer_message_refused','An unauthenticated, expired or inconsistent peer message was refused. Generate a new QR and scan again.')
             else:
                 if value['id'] not in self.acks:self.acks.append(value['id'])
-        if self.acks:self.rpc({'action':'ack','ids':self.acks[:16]});self.acks=self.acks[16:]
+        if self.acks:call({'action':'ack','ids':self.acks[:16]});self.acks=self.acks[16:]
         for c in list(self.channels.values()):
             if c.ready and time.monotonic()>=self.backpressured_until and time.monotonic()-getattr(c,'pinged',0)>20:c.send('ping',digest(c.prologue),{'nonce':secrets.token_hex(16),'device_name':self.device_name,'features':['extinct_compare_v1','wallet_catalogue_v1']});c.pinged=time.monotonic()
             if c.ready and any(r.get('endpoint_id')==c.peer['endpoint_id'] and r.get('noise_public_key')==c.peer['noise_public_key'] for r in directory) and time.monotonic()-getattr(c,'reported',0)>30:
-                self.control('channel',{'peer_id':c.peer['endpoint_id'],'peer_role':c.peer['role'],'peer_noise_public_key':c.peer['noise_public_key'],'channel_id':c.id,'handshake_hash':c.handshake_hash,'state':'ready' if time.monotonic()-c.seen<=75 else 'closed','paired_by_qr':True});c.reported=time.monotonic()
+                self.control('channel',{'peer_id':c.peer['endpoint_id'],'peer_role':c.peer['role'],'peer_noise_public_key':c.peer['noise_public_key'],'channel_id':c.id,'handshake_hash':c.handshake_hash,'state':'ready' if time.monotonic()-c.seen<=75 else 'closed','paired_by_qr':True},rpc=call);c.reported=time.monotonic()
                 if getattr(self,'direct',None):
                     active=self.direct.active.get(c.peer['endpoint_id']);ready=self.direct.ready(c.peer['endpoint_id'])
-                    self.control('path',{'peer_id':c.peer['endpoint_id'],'channel_id':c.id,'epoch_id':active.epoch if ready else '0'*64,'transport':'direct-ssh' if ready else 'relay','state':'ready'})
+                    self.control('path',{'peer_id':c.peer['endpoint_id'],'channel_id':c.id,'epoch_id':active.epoch if ready else '0'*64,'transport':'direct-ssh' if ready else 'relay','state':'ready'},rpc=call)
     def run(self):
         import http.client
         from node_client import HTTPFailure
@@ -336,6 +377,8 @@ class Peers:
                 self.tick()
                 if time.monotonic()>=max(self.backpressured_until,getattr(self,'error_until',0)):self.error=''
                 delay=.3
+            except RelayConnectionChanged:
+                continue
             except (OSError,TimeoutError,http.client.HTTPException):
                 self.connection_error('relay_transport','Pairing connection interrupted. Check that both devices are connected to Wallaby Wallet. Pending connection messages are retained.');delay=3
             except HTTPFailure as error:

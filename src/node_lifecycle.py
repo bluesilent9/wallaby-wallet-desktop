@@ -56,6 +56,10 @@ class Lifecycle:
             recovery=state.get('recovery',{});expired=recovery.get('expired') is True
             notice=recovery.get('message') if expired else None
             closed=expired or (state.get('window_required') is True or 'window_required' not in state and self.legacy_view_seen) and state.get('viewer_open') is False
+            # A newly started worker must be allowed to open its first window.
+            # Desktop lifetime is independent of server node registration.
+            if not expired and state.get('window_required') is False:return
+            if state.get('desktop_mode') is True and not closed:return
             if config.values['enabled']['node']:
                 if not closed:return
                 import copy
@@ -66,12 +70,16 @@ class Lifecycle:
                 return
             flag=runtime_dir()/'workspace-closing';flag.write_text('closing\n')
             write_status('node','amber','Node disconnected. Closing its protected workspace and clearing RAM…',lifecycle=True,recovery_notice=notice)
+            self.desktop_cleanup=state.get('desktop_mode') is True
             self.thread=threading.Thread(target=self.clean,args=(notice,),daemon=True);self.thread.start()
     def clean(self,notice=None):
         from secure_bridge import stop,call
         from runtime import write_status,runtime_dir
         try:
             stop()
+            if getattr(self,'desktop_cleanup',False):
+                from desktop_broker import call as desktop
+                desktop('session.close')
             self.legacy_view_seen=False;self.cleanup_wait_until=0
             write_status('node','red',(notice+'. Automatic reconnection failed after 15 seconds. Turn on the node interface to retry.' if notice else 'Off · protected window closed and workspace cleared.'),lifecycle=True,recovery_notice=notice)
         except Exception as error:

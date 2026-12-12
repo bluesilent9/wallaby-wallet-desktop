@@ -26,6 +26,12 @@ function checkBox(label,checked,disabled,onChange){const input=el('input',{type:
 const syncOfferMessages={peer_changed:'Wallet Server must renew this stale connection request. Your direct pairing is retained.',secure_pairing_required:'Waiting for Wallet Server to observe the paired connection.',peer_offline:'The advertised source is offline.',permissions_pending:'Waiting for the current receive permission to reach Wallet Server.',discovery_pending:'The directly connected Agent is preparing its wallet preview and will retry automatically.',review_paused:'Wallet Server has paused this transfer review.',history_recovery:'Finish the existing wallet history recovery before another transfer.',local_outcome:'A previous transfer outcome needs review in Wallet Server.',earlier_operation:'An earlier transfer must be reconciled first.',preview_changed:'Wallet Server must prepare a new review of the changed wallet.',preview_expired:'Wallet Server must renew the expired wallet review.',invalid_pair:'Wallet Server must repair the incomplete paired request.',disabled:'Receiving is disabled for this wallet.',ready:'Waiting for the directly connected Agent to finish its verified transfer offer.'};
 const syncPeerChoices=new Map();
 function renderSync(t){
+ if(embeddedDesktop&&new URLSearchParams(location.search).has('history')){
+  const panel=$('#transfer-content');
+  if(panel)panel.replaceChildren(el('h2',{},'Local History'),t.recovery?recoveryCard(t.recovery,!!t.clone_running):el('p',{},'Waiting for local history status…'));
+  return;
+ }
+
  const target=$('#transfer-content'),root=el('div',{'data-sync-panel':'wallets'}),rows=t.rows||[],list=el('section',{class:'server-card result-card',id:'sync-wallet-table'},el('h3',{},'Wallet synchronisation'),el('p',{class:'hint'},'Directly paired Agents compare their wallets automatically. Grey rows are advisory discoveries; green rows have a directly verified source ready to sync. Red rows are denied and stay listed. Select wallets to review on Authorise. Wallets from the same Agent share one approval; the source responds automatically.'));
  const table=el('table',{class:'transfer-history sync-queue'}),body=el('tbody');table.append(el('colgroup',{},...['wallet','signer','source','watch','select','actions'].map(name=>el('col',{class:'sync-column-'+name}))));
  table.append(el('thead',{},el('tr',{},...['Wallet Name','Signer','Receive from','Watch Only','Select','Status / Actions'].map(x=>el('th',{},x)))));
@@ -76,10 +82,10 @@ function renderSync(t){
  const walletPanel=root;
  const blockPanel=el('section',{'data-sync-panel':'blockchain',id:'block-download-controls',class:'server-card result-card'}),historyPanel=el('section',{'data-sync-panel':'history',class:'sync-history'});
  if(t.recovery)historyPanel.append(recoveryCard(t.recovery,!!t.clone_running));else historyPanel.append(el('p',{},'Local Core history status is not available yet.'));
- const navigation=el('nav',{class:'sync-navigation','aria-label':'Synchronisation operations'}),panels={wallets:walletPanel,blockchain:blockPanel,history:historyPanel};
- for(const [key,title]of [['wallets','Wallets'],['blockchain','Blockchain'],['history','Local history']]){const item=button(title,'secondary',()=>{syncView=key;for(const [name,panel]of Object.entries(panels))panel.hidden=name!==key;for(const b of navigation.children)b.setAttribute('aria-pressed',String(b===item));});item.setAttribute('aria-pressed',String(syncView===key));navigation.append(item);}
+ const navigation=el('nav',{class:'sync-navigation','aria-label':'Synchronisation operations'}),panels={wallets:walletPanel,blockchain:blockPanel};if(!embeddedDesktop)panels.history=historyPanel;
+ for(const [key,title]of [['wallets','Wallets'],['blockchain','Blockchain'],['history','Local history']]){if(!panels[key])continue;const item=button(title,'secondary',()=>{syncView=key;for(const [name,panel]of Object.entries(panels))panel.hidden=name!==key;for(const b of navigation.children)b.setAttribute('aria-pressed',String(b===item));});item.setAttribute('aria-pressed',String(syncView===key));navigation.append(item);}
  for(const [key,panel]of Object.entries(panels))panel.hidden=syncView!==key;
- target.replaceChildren(el('p',{class:'hint sync-intro'},'Wallets transfers wallet data. Blockchain receives blocks or a trusted clone. Local history checks and repairs this node’s wallet history.'),navigation,walletPanel,blockPanel,historyPanel);window.loadBlockDownload?.();
+ target.replaceChildren(el('p',{class:'hint sync-intro'},'Wallets transfers wallet data. Blockchain receives blocks or a trusted clone. '+(embeddedDesktop?'Local history is in the Bitcoin Core card on Connections.':'Local history checks and repairs this node’s wallet history.')+''),navigation,walletPanel,blockPanel,embeddedDesktop?null:historyPanel);window.loadBlockDownload?.();
 }
 function renderWallet(t){
  const p=t.proposal,receive=p.direction==='receive',setup=t.setup,box=el('section',{class:'server-card result-card'},el('h3',{},receive?'Receiving wallet details':'Sending wallet details'),el('p',{},'Wallet: '+(t.details?.public_wallet?.wallet_name||p.public_wallet.wallet_name)),el('p',{class:'hint'},'Wallet names are labels. The signed preview and public descriptors are checked against the authenticated direct Agent connection.'));
@@ -104,8 +110,9 @@ function renderWallet(t){
  return box;
 }
 let syncApprovalReview=null;
-window.reviewReceiveApproval=async function(id){
- let r;try{r=await api('synchronisation/review-receive',{id});}catch(error){$('#approval-review').replaceChildren(el('section',{class:'server-card result-card'},el('h2',{},'Receiving review is not ready'),el('p',{class:'warning',role:'alert'},error.message),button('Review receiving again','secondary',()=>window.reviewReceiveApproval(id))));throw error;}
+window.reviewReceiveApproval=async function(id,current=()=>true){
+ let r;try{r=await api('synchronisation/review-receive',{id});}catch(error){if(!current())return;$('#approval-review').replaceChildren(el('section',{class:'server-card result-card'},el('h2',{},'Receiving review is not ready'),el('p',{class:'warning',role:'alert'},error.message),button('Review receiving again','secondary',()=>window.reviewReceiveApproval(id))));throw error;}
+ if(!current())return;
  syncApprovalReview=r;
  const box=el('section',{class:'server-card result-card','data-receive-review':id},el('h2',{},'Receive '+r.wallets.length+' wallet'+(r.wallets.length===1?'':'s')+' from '+r.source));
  for(const t of r.wallets){const row=t.rows.find(x=>x.id===t.id);box.append(el('p',{},row?.watch_only?'Watch-only wallet':'Wallet with private signing keys'),renderWallet(t));}

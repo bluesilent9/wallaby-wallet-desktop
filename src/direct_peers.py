@@ -121,6 +121,9 @@ class Direct:
     def tick(self):
         now=time.monotonic()
         with self.peers.lock:
+            if getattr(self,'always_connect',lambda:False)():
+                for ident in list(self.disabled):
+                    self.preference(ident,True);self.disabled.discard(ident)
             if now-self.last_address_check>15:
                 ips=tuple(self.addresses());self.last_address_check=now
                 if self.last_addresses is not None and ips!=self.last_addresses:

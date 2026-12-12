@@ -47,6 +47,35 @@ def dashboard(source, root, port='0'):
                 print('FIXTURE exchange elapsed_seconds=' + str(round(elapsed, 3)), file=sys.stderr, flush=True)
     registry.hub.exchange = measured_exchange
 
+    heartbeats={}
+    original_heartbeat=registry.heartbeat
+    def counted_heartbeat(token,disconnect=False):
+        result=original_heartbeat(token,disconnect)
+        if not disconnect:
+            heartbeats[token]=heartbeats.get(token,0)+1
+        return result
+    registry.heartbeat=counted_heartbeat
+
+    relay_gate={'token':None,'owner':None,'records':[]}
+    old_relay_entered=threading.Event()
+    release_old_relay=threading.Event()
+    original_relay=registry.hub.relay.dispatch
+    def trace_relay(principal,body):
+        action=body.get('action')
+        scope=principal['scope']
+        if scope==relay_gate['token'] and action=='directory' and not old_relay_entered.is_set():
+            old_relay_entered.set()
+            release_old_relay.wait(12)
+        accepted=False
+        try:
+            result=original_relay(principal,body)
+            accepted=True
+            return result
+        finally:
+            if principal['owner']==relay_gate['owner'] and scope!=relay_gate['token']:
+                relay_gate['records'].append({'action':action,'accepted':accepted})
+    registry.hub.relay.dispatch=trace_relay
+
     def poll_nodes():
         while True:
             try:
@@ -61,9 +90,26 @@ def dashboard(source, root, port='0'):
     def control(c):
         if c['op'] == 'discover_identity':
             return registry.hub.wallet_builder.discover(foreground=True)
+        if c['op'] == 'live_heartbeats':
+            with registry.lock:return sum(heartbeats.get(token,0) for token in registry.connections)
         if c['op'] == 'identity_status':
             data = registry.hub.wallet_builder.read()
             return {'eligible': len(registry.hub.wallet_builder.available()), 'identities': len(data['identities']), 'challenges': len(data['challenges']), 'connections': len(registry.connections), 'sessions': sorted((hashlib.sha256(t.encode()).hexdigest() for t in registry.connections))}
+        if c['op'] == 'arm_relay_rejoin':
+            with registry.lock:
+                prior=next(row for row in registry.connections.values() if row['hostname']==c['hostname'])
+                relay_gate.update(token=prior['token'],owner=prior['node_id'],records=[])
+            return True
+        if c['op'] == 'old_relay_blocked':
+            return old_relay_entered.is_set()
+        if c['op'] == 'expire_relay_node':
+            registry.heartbeat(relay_gate['token'],disconnect=True)
+            return True
+        if c['op'] == 'release_old_relay':
+            release_old_relay.set()
+            return True
+        if c['op'] == 'rejoin_relay_records':
+            return list(relay_gate['records'])
         if c['op'] == 'advance':
             clock['offset'] = c['seconds']
             return True

@@ -26,6 +26,8 @@ def validate(p):
 def review(store,key):
     saved=store.read();row=saved['pending'].get(key)
     if not hexid(key) or not row or row.get('withdrawn') or row['state'] not in ('pending','awaiting_backups'):raise ValueError('The current operation review changed or is no longer available.')
+    if row['proposal']['kind'] in ('sign_psbt_partial','broadcast_transaction'):
+        raise ValueError('Paired-mobile verification is unavailable for transaction approval.')
     own=sign(store,{'purpose':'identity-initialisation','version':1})['public_key'];now=int(time.time())
     local=facts(store,'0'*64)['message'];route={k:local[k] for k in ('ssh_host_public_key','ssh_host_fingerprint','ipv6','hostname')}
     return sign(store,{'protocol':'wallaby-wallet-verification','version':1,'kind':'operation_review','request_digest':key,'operation_kind':row['proposal']['kind'],'agent_public_key':own,'agent_fingerprint':fingerprint(own),'proposal_digest':digest(row['proposal']),'local_route':route,'legacy_peer':row['proposal'].get('peer') if row['proposal'].get('transfer_version')!=3 else None,'peer_transport':row['proposal'].get('transport') or row['proposal'].get('peer_transport') or row['proposal'].get('proposal',{}).get('peer_transport'),'generated_at':now,'expires_at':now+120,'approval_authority':False},NAMESPACE)
