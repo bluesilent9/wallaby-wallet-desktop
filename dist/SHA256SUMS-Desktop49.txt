@@ -1,0 +1,2 @@
+7d7d92385e08f3f4f8e47ec6fdd367854cc364867a8b7b5e5c70d4bd94398bc6  wallaby-wallet-desktop_1.0.0~dev49_amd64.deb
+6029486ec7b2ae06e1098cdffee9c08cba2d0cc0f58b5368396aea3cc7f20bf2  Wallaby_Wallet_Desktop_V1_Build49_Source.zip
