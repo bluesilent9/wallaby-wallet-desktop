@@ -1,19 +1,12 @@
-# Wallaby Wallet Desktop V1 Build 44
+# Wallaby Wallet Desktop V1 Build 49
 
-Upgrade Wallet Server to Build 57 first, then upgrade Desktop.
-Mempool uses the connected Server before the first Wallet account sign-in.
-Its public view does not grant access to private logs or wallet operations.
-Client Logs ZIPs contain only the available text exports.
+**Development release for Ubuntu or Kubuntu 26.04 LTS on amd64.**
 
-On Ownership, open the Personal or SMSF Bitaroo card for your account.
-Enter the full read-only API key and select any Bitaroo PDF statements
-needed to establish history. Click outside the panel to submit the changes.
-The app does not automate Bitaroo's website sign-in. The Server can read the
-key to refresh in the background; do not substitute a trading key.
+[Download the .deb](dist/wallaby-wallet-desktop_1.0.0~dev49_amd64.deb) · [Source archive](dist/Wallaby_Wallet_Desktop_V1_Build49_Source.zip) · [SHA-256 checksums](dist/SHA256SUMS-Desktop49.txt)
 
-API trade overlap checks order-book continuity only. Express Buy and
-Express Sell were missing from the tested API feed and continue to require
-statement evidence. A successful connection does not imply complete history.
+Upgrade [Wallet Server to V1 Build 61](https://github.com/bluesilent9/wallaby-wallet-server/tree/Development) first, then install Desktop.
+
+Open your Personal or SMSF Bitaroo card in Ownership. Use the green tick to check and save a read-only API key. The saved key is displayed in a box and can be removed with the red ×. Use the AUD and BTC PDFs to verify completed financial years. The card shows **Error** when an account needs attention, with details inside the card. A successful API overlap establishes order-book continuity. Express records require statement evidence.
 
 ## Previous releases
 
@@ -244,10 +237,10 @@ Kubuntu 26.04 amd64 development application. This locally built package integrat
 
 Finish wallet/disc work and close earlier Wallaby windows. This package replaces wallaby-agent and preserves its configuration and protected services.
 
-Install wallaby-wallet-desktop_1.0.0~dev38_amd64.deb using the package installer, or:
+Install wallaby-wallet-desktop_1.0.0~dev49_amd64.deb using the package installer, or:
 
 ```sh
-sudo apt install ./wallaby-wallet-desktop_1.0.0~dev38_amd64.deb
+sudo apt install ./wallaby-wallet-desktop_1.0.0~dev49_amd64.deb
 systemctl --user daemon-reload
 systemctl --user restart wallaby-wallet-desktop-broker.service
 ```
