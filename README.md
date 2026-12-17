@@ -6,7 +6,7 @@
 - The Authorise page scrolls through the open review. The floating review remains modal and the background stays undimmed.
 - The verified connection badge displays Wallaby Dashboard Stable and Development versions.
 
-Install the Desktop DEB in `dist/`. The installed Desktop keeps using the same Wallaby Dashboard connection configuration and existing password, wallet and approval protocols.
+[Download the Build 52 DEB](https://github.com/bluesilent9/wallaby-wallet-desktop/raw/refs/heads/Development/dist/wallaby-wallet-desktop_1.0.0~dev52_amd64.deb) and check [the SHA-256 file](dist/SHA256SUMS.txt). Install it after upgrading to [Wallaby Dashboard Server V1](https://github.com/bluesilent9/wallaby-dashboard-server/releases/tag/V1). Desktop retains its existing Dashboard connection settings, passwords and workflow state.
 
 # Wallaby Wallet Desktop V1 Build 44
 
