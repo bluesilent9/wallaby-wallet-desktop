@@ -10,7 +10,7 @@ function describe(result,{source,name=()=>''}={}){
   empty:'Enter a payment or fee contribution.',
   payment_needed:'Add a payment to estimate its network fee.',
   checking:'Checking fresh funding data…',
-  unsupported:'Provisional amounts are unavailable on this Wallet Server version.',
+  unsupported:'Provisional amounts are unavailable on this Wallaby Dashboard version.',
   stale:'Funding data expired. Checking for a fresh snapshot…',
   unavailable:'Provisional funding data is unavailable.',
   change_unavailable:'The wallet’s change policy is unavailable for this estimate.',

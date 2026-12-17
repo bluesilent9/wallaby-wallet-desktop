@@ -42,18 +42,15 @@ def main():
       const a=document.querySelector({json.dumps(personal)});
       if(document.activeElement!==a)return 'focus not restored after Escape';a.click();
       const d=document.querySelector({json.dumps(dialog)});d.querySelector('input[type=password]').value='read-only-test-key';
-      const box=d.querySelector('input[type=file]'),dt=new DataTransfer();
-      dt.items.add(new File(['%PDF-fixture'],'history.pdf',{{type:'application/pdf'}}));box.files=dt.files;
-      box.dispatchEvent(new Event('change'));return d.textContent.includes('PDFs selected.');}})()''',
-      'committed':f'''(()=>{{if(document.querySelector({json.dumps(dialog)}))return false;
-      const a=document.querySelector({json.dumps(personal)});
-      if(!a.parentElement.classList.contains('upload-complete')||a.disabled)return false;
-      const terminal=document.querySelector('[data-route=activity]');
-      if(terminal.disabled)return false;
-      if(!location.hash.includes('/ownership'))return 'automatically changed page';
-      if(document.activeElement!==a)return 'focus not restored after click-away save';
-      if(document.body.textContent.includes('read-only-test-key')||document.body.textContent.includes('history.pdf'))return 'saved secret/file visible';
-      return true;}})()''',
+      d.querySelector('.bitaroo-key-save').click();return true;}})()''',
+      'saved':f'''(()=>{{const d=document.querySelector({json.dumps(dialog)});if(!d)return false;
+      const key=d.querySelector('.bitaroo-key-value');if(key?.textContent!=='read-only-test-key')return false;
+      if(key.dataset.health!=='working'||d.querySelector('input[type=password]'))return 'saved key state is wrong';
+      if(d.querySelector('.bitaroo-check-details h3')?.textContent==='Errors')return 'healthy account shows Errors';
+      d.dispatchEvent(new Event('cancel'));return true;}})()''',
+      'delete_ready':f'''(()=>{{const d=document.querySelector({json.dumps(dialog)});if(!d)return false;
+      if(!d.querySelector('.bitaroo-key-delete'))return false;d.querySelector('.bitaroo-key-delete').click();return true;}})()''',
+      'deleted':f'''(()=>{{const d=document.querySelector({json.dumps(dialog)});return !!d?.querySelector('.bitaroo-key-save')&&!d.querySelector('.bitaroo-key-value');}})()''',
       'disabled':f'''(()=>{{const a=document.querySelector({json.dumps(personal)});
        return !!a?.disabled&&a.parentElement.classList.contains('upload-inapplicable');}})()''',
     }
@@ -78,20 +75,22 @@ def main():
             state='after_escape'
             QTest.keyClick(target,Qt.Key.Key_Escape)
         elif state=='after_escape':
-            if BITAROO_CALLS:return fail('Escape failed to discard, or file was submitted before click-away.')
-            state='committed'
-            QTest.mouseClick(target,Qt.MouseButton.LeftButton,pos=QPoint(8,8))
-        elif state=='committed':
-            if len(BITAROO_CALLS)!=1 or BITAROO_CALLS[0].get('api_key')!='read-only-test-key':
-                return fail('Wrong deferred key update.')
-            files=BITAROO_CALLS[0].get('files')
-            if files!=[{'name':'history.pdf','base64':'JVBERi1maXh0dXJl'}]:
-                return fail('Wrong deferred file update.')
+            state='saved'
+        elif state=='saved':
+            if BITAROO_CALLS[:2]!=[{'kind':'personal','api_key':'read-only-test-key'},{'kind':'personal','reveal_key':True}]:
+                return fail('Wrong explicit save/reveal requests.')
+            state='delete_ready'
+            view.page().runJavaScript(f'document.querySelector({json.dumps(personal)}).click()')
+        elif state=='delete_ready':
+            state='deleted'
+        elif state=='deleted':
+            if {'kind':'personal','api_key':''} not in BITAROO_CALLS:
+                return fail('No explicit deletion request.')
             state='disabled'
+            QTest.keyClick(target,Qt.Key.Key_Escape)
             view.page().runJavaScript(f'document.querySelector({json.dumps(owner+" [data-account=personal] input[type=checkbox]")}).click()')
         elif state=='disabled':
-            if len(BITAROO_CALLS)<2:return schedule()
-            if BITAROO_CALLS[1]!={'kind':'personal','enabled':False} or BITAROO_ROWS['smsf']['enabled']:
+            if BITAROO_CALLS[-1]!={'kind':'personal','enabled':False} or BITAROO_ROWS['smsf']['enabled']:
                 return fail('Wrong account changed.')
             app.exit(0)
             return
@@ -101,7 +100,7 @@ def main():
         schedule()
         code=app.exec()
         assert code==0,errors
-        print('Qt verified one card per account, masked/staged key and PDF, Escape discards, click-away saves, terminal unlocks without navigation, and disable is independent.')
+        print('Qt verified explicit key save and reveal, green saved-key box, explicit deletion, and independent account settings.')
     finally:
         server.shutdown()
         server.server_close()

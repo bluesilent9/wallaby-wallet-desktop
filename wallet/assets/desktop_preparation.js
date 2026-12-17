@@ -10,7 +10,7 @@ function reason(d,wallet,account){
  const [first]=payments,source=wallet({id:first.from});
  if(source.kind!=='descriptor'||source.preparationOwner!==account||source.has_vault||source.disc_only||
     source.multisig?.length||source.watchOnly||source.catalogueIssue||payments.some(e=>e.from!==first.from))
-  return 'This server version supports one confirmed wallet owned by your account. Update Wallet Server for multiple funding wallets and owners.';
+  return 'This server version supports one confirmed wallet owned by your account. Update Wallaby Dashboard for multiple funding wallets and owners.';
  if(payments.some(e=>{const destination=wallet({id:e.to});return destination.kind==='unavailable'||
     destination.catalogueIssue||destination.has_vault||destination.multisig?.length||e.to===first.from;}))
   return 'Review the destinations. Vault, multisig, unresolved and same-wallet payments are unavailable.';
@@ -50,7 +50,7 @@ function dialog(c,d,wallet){
  ];
  function submitReview(){
   content.replaceChildren(el('p',{},'Confirm the exact recipients, amounts and total fee below.'),
-   ...summary(),el('p',{},'Preparing shares the sending wallet ID, destination scripts, fixed amounts, exact fee and a random request ID with Wallet Server. Wallet Server will select the inputs and propose change. The signing device verifies those facts independently.'),
+   ...summary(),el('p',{},'Preparing shares the sending wallet ID, destination scripts, fixed amounts, exact fee and a random request ID with Wallaby Dashboard. Wallaby Dashboard will select the inputs and propose change. The signing device verifies those facts independently.'),
    action('Prepare provisional transaction','primary',async()=>{
     node.dataset.pinned='true';
     state=await preparation('submit',{id:state.id,confirmed:true});showProposal();
@@ -62,12 +62,12 @@ function dialog(c,d,wallet){
     'This proposal uses the payment you reviewed. Further diagram edits do not change it. The signing device checks the exact inputs, change and fee against its own Bitcoin Core.',
    awaiting_signature:'Waiting for independent approval on the signing device. Compare the actual transaction there.',
    signed:'The signature and final transaction bytes match this proposal. The transaction has not been broadcast.',
-   cancelled:'This proposal has been cancelled on Wallet Server. If a request is already visible on the signing device, dismiss it there.'
+   cancelled:'This proposal has been cancelled on Wallaby Dashboard. If a request is already visible on the signing device, dismiss it there.'
   };
   if(['signed','cancelled'].includes(state.state))node.dataset.pinned='false';
   content.replaceChildren(el('h3',{},state.state==='signed'?'Signature verified':'Provisional transaction'),
    el('p',{},messages[state.state]), ...summary(),
-   el('p',{},'Inputs selected by Wallet Server ',String(state.input_count)),
+   el('p',{},'Inputs selected by Wallaby Dashboard ',String(state.input_count)),
    state.change?el('div',{},el('p',{},'Proposed change to the sending wallet'),recipientList([state.change])):el('p',{},'No change output.'),
    el('p',{class:'subtle'},'Review the exact payment on the signing device before approving.'));
   const controls=el('div',{class:'family-actions'});

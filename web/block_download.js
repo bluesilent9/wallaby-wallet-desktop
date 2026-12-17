@@ -16,7 +16,7 @@ async function loadBlockDownload(){
  try{
   const s=await api('peers/block-status',{}),stamp=JSON.stringify(s);if(stamp===blockSnapshot&&root.children.length)return;blockSnapshot=stamp;
   const clone=s.clone||{},busy=!!(s.running||clone.running||clone.handoff_preparing);
-  root.replaceChildren(el('h3',{},'Blockchain from another laptop'),el('p',{class:'hint'},'Use your paired direct SSH connection over the local network. Wallet Server carries connection signals; these transfers carry no bulk data through it.'));
+  root.replaceChildren(el('h3',{},'Blockchain from another laptop'),el('p',{class:'hint'},'Use your paired direct SSH connection over the local network. Wallaby Dashboard carries connection signals; these transfers carry no bulk data through it.'));
   const select=el('select',{'aria-label':'Blockchain source Agent'});select.append(el('option',{value:''},'Choose a paired source laptop'));
   for(const p of s.pairs||[])select.append(el('option',{value:p.id},p.name));select.value=blockSourceChoice||s.source||'';select.addEventListener('change',()=>{blockSourceChoice=select.value;});select.disabled=busy;root.append(el('label',{},'Source laptop',select));
   const catchup=el('article',{class:'sync-operation'},el('h4',{},'Catch up using available blocks'),el('p',{},'Keep this laptop’s existing blockchain. Core validates incoming blocks. A source that is behind can be selected now; receiving waits for it to catch up. A pruned source must still retain the missing range.'));

@@ -11,15 +11,15 @@ function lock(name,family,report){
  if(name==='connectivity'||name==='admin')return '';
  const server=state.server&&!!family.user,serverNode=state.serverNode??family.node_ready;
  const builderReady=state.serverNodeReady??family.node_ready;
- if(!state.core&&!state.server&&!(name==='fees'&&!family.user&&state.settings?.server_enabled)&&!(['history','totals'].includes(name)&&cache))return 'Connect Bitcoin Core or the Wallet Server in Connections.';
+ if(!state.core&&!state.server&&!(name==='fees'&&!family.user&&state.settings?.server_enabled)&&!(['history','totals'].includes(name)&&cache))return 'Connect Bitcoin Core or the Wallaby Dashboard in Connections.';
  if(operationPages[name])return state.core?'':'Connect Bitcoin Core directly in Connections.';
  if(['history','totals'].includes(name))return report||cache?'':'Run a CGT report first; the latest completed report is stored on this client.';
- if(['balances','addresses'].includes(name))return state.core||server?'':'Log in to the Wallet Server, or connect Bitcoin Core directly.';
+ if(['balances','addresses'].includes(name))return state.core||server?'':'Log in to the Wallaby Dashboard, or connect Bitcoin Core directly.';
  if(name==='fees')return state.core||server&&serverNode||!family.user&&state.settings?.server_enabled?'':'Connect Bitcoin Core directly, or log in to a server with a connected node.';
- if(['ownership','builder','walletbuilder','setup','salary','vaults'].includes(name)&&(!server||!serverNode))return 'Log in to a Wallet Server with a connected node.';
- if(['builder','walletbuilder','setup','salary','vaults'].includes(name)&&!builderReady)return 'Wait for Wallet Server to verify a synchronised Bitcoin Core node.';
+ if(['ownership','builder','walletbuilder','setup','salary','vaults'].includes(name)&&(!server||!serverNode))return 'Log in to a Wallaby Dashboard with a connected node.';
+ if(['builder','walletbuilder','setup','salary','vaults'].includes(name)&&!builderReady)return 'Wait for Wallaby Dashboard to verify a synchronised Bitcoin Core node.';
  if(name==='notifications'&&(state.core||server))return '';
- if(!server)return 'Log in to the Wallet Server first.';
+ if(!server)return 'Log in to the Wallaby Dashboard first.';
  if(['ownership','builder','walletbuilder','setup'].includes(name)&&serverNode)return '';
  if(name==='notifications')return '';
  return null;
@@ -65,20 +65,20 @@ function coreOptions(){
 }
 function nodeRegistrationStatus(){
  const settings=state.settings;
- if(!settings?.server_enabled)return 'Connect to Wallet Server to register this laptop’s node.';
+ if(!settings?.server_enabled)return 'Connect to Wallaby Dashboard to register this laptop’s node.';
  if(!settings.core_enabled)return 'Start Bitcoin Core to register this laptop’s node automatically.';
  if(!settings.config?.enabled?.node)return 'Local node registration is waiting to start.';
  const node=settings.status?.node;
- if(node?.color==='green')return 'This laptop’s node is registered with Wallet Server.';
- return node?.message&&node.message!=='Off'?node.message:'Registering this laptop’s node with Wallet Server…';
+ if(node?.color==='green')return 'This laptop’s node is registered with Wallaby Dashboard.';
+ return node?.message&&node.message!=='Off'?node.message:'Registering this laptop’s node with Wallaby Dashboard…';
 }
 function serverOptions(){
- const config=state.settings?.config||{},host=field('Wallet Server hostname',config.hostname),user=field('Server SSH username',config.ssh_user),port=field('SSH port',config.ssh_port||22,'number'),key=field('SSH private-key path (optional)',config.identity_file);
+ const config=state.settings?.config||{},host=field('Wallaby Dashboard hostname',config.hostname),user=field('Server SSH username',config.ssh_user),port=field('SSH port',config.ssh_port||22,'number'),key=field('SSH private-key path (optional)',config.identity_file);
  const entries=()=>({hostname:host.input.value,ssh_user:user.input.value,ssh_port:Number(port.input.value),identity_file:key.input.value});
  let original=JSON.stringify(entries());
  const dashboard=state.settings?.status?.dashboard;
  const problem=dashboard?.color==='red'&&dashboard.code?dashboard.message:null;
- const box=connectionDialog('Wallaby Wallet Server',c.el('div',{class:'form-grid'},host.node,user.node,port.node,key.node),c.el('p',{role:'status'},problem||nodeRegistrationStatus()));
+ const box=connectionDialog('Wallaby Dashboard',c.el('div',{class:'form-grid'},host.node,user.node,port.node,key.node),c.el('p',{role:'status'},problem||nodeRegistrationStatus()));
  box.saveOnDismiss(async()=>{
   const values=entries(),encoded=JSON.stringify(values);
   if(encoded!==original){await local('settings.save',values);original=encoded;autoAttempted=null;}
@@ -220,7 +220,7 @@ function connectivity(){
  const catchingUp=state.chain?.catching_up,coreColour=!coreOn?'off':state.core?(state.chain?.updating&&!catchingUp?'amber':'green'):state.core_starting?'amber':'red',serverConnected=serverTogglePending!==true&&state.server,serverColour=!serverOn?'off':serverConnected?'green':serverProblem?'red':'amber';
  const coreCard=connectionCard('core','Bitcoin Core',!coreOn?'Off':state.core?(catchingUp?'Connected · Catching up 1 block':state.chain?.updating?'Updating':'Connected'):state.core_starting?'Starting up':state.core_error||'Starting up',coreColour,!coreOn?coreOptions:state.core?coreProgress:null,{on:coreOn,change:on=>setConnection('core',on)});
  if(state.core){labelCorePanel(coreCard);if(corePanel){corePanel.trigger=coreCard;coreCard.setAttribute('aria-expanded','true');}}
- const grid=c.el('div',{class:'connection-grid'},coreCard,connectionCard('server','Wallaby Wallet Server',!serverOn?'Off':serverConnected?'Connected':serverProblem||'Connecting...',serverColour,serverOptions,{on:serverOn,pending:serverTogglePending!==null,change:on=>setConnection('server',on)}));
+ const grid=c.el('div',{class:'connection-grid'},coreCard,connectionCard('server','Wallaby Dashboard',!serverOn?'Off':serverConnected?'Connected':serverProblem||'Connecting...',serverColour,serverOptions,{on:serverOn,pending:serverTogglePending!==null,change:on=>setConnection('server',on)}));
 
  const peers=c.el('div',{class:'connection-grid',id:'desktop-peer-cards'}),add=c.button('+','connection-add',guarded(async()=>{
   const chooser=connectionDialog('Add peer connection',c.el('p',{},'Choose how this computer will pair with the other device.'));
@@ -312,9 +312,46 @@ function outsideApproval(event){
 }
 for(const type of ['pointerdown','click','keydown'])document.addEventListener(type,outsideApproval,true);
 
+// Keep the protected document mounted, but let the Desktop page scroll its content.
+let operationSizeObserver;
+function updateOperationViewport(){
+ if(!frame?.isConnected)return;
+ const doc=frame.contentDocument;
+ if(!doc?.body?.classList.contains('desktop-embedded'))return;
+ const bounds=frame.getBoundingClientRect();
+ const top=Math.max(0,-bounds.top);
+ const bottom=Math.min(bounds.height,document.documentElement.clientHeight-bounds.top);
+ if(bottom<=top)return;
+ doc.documentElement.style.setProperty('--desktop-visible-top',top+'px');
+ doc.documentElement.style.setProperty('--desktop-visible-height',(bottom-top)+'px');
+}
+function fitOperationFrame(){
+ operationSizeObserver?.disconnect();
+ const doc=frame.contentDocument;
+ const main=doc?.location.pathname==='/agent'&&doc.querySelector('body > main');
+ if(!main)return;
+ const fit=()=>{
+  if(!frame.isConnected||frame.contentDocument!==doc)return;
+  const height=Math.ceil(main.getBoundingClientRect().height)+'px';
+  if(frame.style.height!==height)frame.style.height=height;
+  updateOperationViewport();
+ };
+ operationSizeObserver=new frame.contentWindow.ResizeObserver(()=>requestAnimationFrame(fit));
+ operationSizeObserver.observe(main);
+ fit();
+}
+window.addEventListener('resize',updateOperationViewport);
+window.addEventListener('scroll',updateOperationViewport,true);
 function operation(name){
- if(!frame){frame=c.el('iframe',{class:'desktop-operation-frame',title:'Protected local wallet operations',src:'/agent?embedded=1&page='+name});}
- else {const current=new URL(frame.src).searchParams.get('page');if(current!==name){frame.src='/agent?embedded=1&page='+name;}}
+ const src='/agent?embedded=1&page='+name;
+ if(!frame){
+  frame=c.el('iframe',{class:'desktop-operation-frame',title:'Protected local wallet operations',src});
+  frame.addEventListener('load',fitOperationFrame);
+ }else if(new URL(frame.src).searchParams.get('page')!==name){
+  operationSizeObserver?.disconnect();
+  frame.style.removeProperty('height');
+  frame.src=src;
+ }
  return page(operationPages[name],frame);
 }
 function multisig(wallet){return (wallet.multisig||[]).map(p=>{const label=p.required+' of '+p.total+' Multi-Signature Wallet',boxes=c.el('span',{class:'desktop-multisig',role:'img','aria-label':label,title:label});for(let i=0;i<Math.min(p.total,32);i++)boxes.append(c.el('span',{class:i<p.required?'required':'optional','aria-hidden':'true'}));return c.el('div',{class:'desktop-multisig-policy'},boxes);});}
@@ -342,8 +379,8 @@ async function rename(wallet,family){
  const owner=(family.ownership||[]).find(o=>o.source===wallet.descriptor_id&&o.kind==='descriptor');let current={filename:currentLocal(wallet)||'',dashboard_name:wallet.name};
  if(state.server&&family.user&&owner)current=await(await c.api('/api/wallets/rename-names?wallet_id='+encodeURIComponent(owner.id))).json();
  const name=currentLocal(wallet)||localWallets.find(w=>w.wallet===current.filename)?.wallet;
- const filename=field('Underlying wallet filename',name||current.filename),label=field('Wallet Server name',current.dashboard_name);filename.input.disabled=!state.core||!name;label.input.disabled=!state.server||!family.user||!owner||owner.owner_id!==family.user.id;
- filename.input.title=filename.input.disabled?'Connect the local node holding this wallet.':'';label.input.title=label.input.disabled?'Log in to this wallet’s owner account on Wallet Server.':'';
+ const filename=field('Underlying wallet filename',name||current.filename),label=field('Wallaby Dashboard name',current.dashboard_name);filename.input.disabled=!state.core||!name;label.input.disabled=!state.server||!family.user||!owner||owner.owner_id!==family.user.id;
+ filename.input.title=filename.input.disabled?'Connect the local node holding this wallet.':'';label.input.title=label.input.disabled?'Log in to this wallet’s owner account on Wallaby Dashboard.':'';
  const feedback=c.el('p',{role:'alert'}),dialog=c.el('dialog',{class:'wallaby-dialog'},c.el('h2',{},'Rename '+wallet.name),filename.node,label.node,c.el('p',{class:'subtle'},'Filename changes require local authorisation. The server display name is stored separately.'),feedback),close=()=>{dialog.close();dialog.remove();};
  dialog.append(c.button('Cancel','outline',close),c.button('Save names','primary',async()=>{try{if(!label.input.disabled&&label.input.value!==current.dashboard_name)await c.api('/api/wallets/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({wallet_id:owner.id,filename:null,dashboard_name:label.input.value.trim()})});if(!filename.input.disabled&&filename.input.value!==name){await action('rename',{wallet:name,new_name:filename.input.value.trim()});close();c.go('authorise');}else {close();await c.loadFamily();}}catch(e){feedback.textContent=e.message;}}));document.body.append(dialog);dialog.showModal();
 }
@@ -372,9 +409,9 @@ function cardActions(wallet,family){
  const noPassword=noLocal||(wallet.watch_only||wallet.extinct||localRow?.private_keys_enabled!==true
   ?'This wallet has no local private signing keys.'
   :!localRow.descriptor_id||localRow.password_test_supported!==true?'This wallet has no testable local Core passphrase.':'');
- const controls=c.el('div',{class:'desktop-card-actions'},extinct||iconButton('Make Extinct','extinct',()=>{},'Connect Wallet Server and log in to the wallet owner.','',true),
+ const controls=c.el('div',{class:'desktop-card-actions'},extinct||iconButton('Make Extinct','extinct',()=>{},'Connect Wallaby Dashboard and log in to the wallet owner.','',true),
   iconButton('Archive','disc',async()=>{await action('archive',{wallet:name});c.go('authorise');},noLocal||(wallet.watch_only?'Archiving requires local private signing keys.':''),'Request an archive of this local wallet.',true),
-  iconButton('Rename','rename',()=>rename(wallet,family),wallet.kind==='exchange'?'Exchange names cannot be changed here.':'','Change the local filename or the Wallet Server display name.',true),
+  iconButton('Rename','rename',()=>rename(wallet,family),wallet.kind==='exchange'?'Exchange names cannot be changed here.':'','Change the local filename or the Wallaby Dashboard display name.',true),
   iconButton('Delete local wallet','delete',()=>deleteWallet(name),noLocal||(localRow?.deletable===false?localRow.reason||'Deletion is unavailable for this wallet.':''),'Delete the wallet file on this node.',true),
   iconButton('Test wallet password','lock',async()=>{
    const key=localRow.descriptor_id;
@@ -405,7 +442,7 @@ async function localHistory(wallet){
  try{const history=await action('history',{wallet:wallet.local_wallet});body.replaceChildren(c.el('p',{class:'subtle'},history.notice),...history.groups.map(g=>c.el('section',{},c.el('h3',{},g.name),c.el('table',{},c.el('thead',{},c.el('tr',{},...['Time (UTC)','Address','Amount (sats)','Balance (sats)'].map(s=>c.el('th',{},s)))),c.el('tbody',{},...g.rows.map(r=>c.el('tr',{},c.el('td',{},r.utc||new Date(r.timestamp*1000).toISOString()),c.el('td',{},r.address||''),c.el('td',{},r.amount_sats),c.el('td',{},r.balance_sats))))))));}catch(e){body.textContent=e.message;}
 }
 function localBalances(){
- const grid=c.el('div',{class:'balance-grid'}),content=page('Wallets',c.el('p',{class:'subtle'},'Local Core wallets · filenames · profit/loss requires Wallet Server'),grid,c.button('Refresh','outline',guarded(async()=>{await refreshWallets();c.render();})));
+ const grid=c.el('div',{class:'balance-grid'}),content=page('Wallets',c.el('p',{class:'subtle'},'Local Core wallets · filenames · profit/loss requires Wallaby Dashboard'),grid,c.button('Refresh','outline',guarded(async()=>{await refreshWallets();c.render();})));
  for(const row of localWallets){const wallet={name:row.wallet,local_wallet:row.wallet,descriptor_id:row.descriptor_id,watch_only:!row.private_keys_enabled,multisig:row.multisig||[],kind:'descriptor'},card=c.el('article',{class:'balance-card unavailable',tabindex:0},c.el('strong',{},row.wallet),c.el('span',{class:'balance-btc'},row.sats===null?'Balance unavailable':c.btc(satsBtc(row.sats))),c.el('span',{class:'balance-aud'},state.fx&&row.sats!==null?c.cash(Number(satsBtc(row.sats))*Number(state.fx.aud)):'AUD price unavailable'),c.el('span',{class:'balance-state'},'Profit/loss unavailable'),cardActions(wallet,c.getFamily()));card.onclick=e=>{if(!e.target.closest('.desktop-card-actions'))void localHistory(wallet);};card.onkeydown=e=>{if(e.target===card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();void localHistory(wallet);}};grid.append(card);}
  if(!localWallets.length)grid.append(c.el('p',{},'No loaded wallets found.'));
  if(state.fx)content.append(c.el('p',{class:'subtle'},'AUD price · '+state.fx.source+' · '+state.fx.utc+(state.fx.stale?' · stale quote':'')));return content;
@@ -510,7 +547,7 @@ function paintBuildBadge(){
  const badge=$('#server-version'),release=state.server&&state.server_release;
  if(!badge)return;
  badge.hidden=!release;
- badge.textContent=release?'Server: Version '+release.major+' Build '+release.build:'';
+ badge.textContent=release?'Dashboard: Version '+release.major+(release.build?' Build '+release.build:''):'';
 }
 function logDownloads(){
  const tooltip=!state.server?'Connect to the server for these logs to become available to download':
@@ -531,7 +568,7 @@ function accountPasswordControls(setAvailable){
  section.refreshPasswordControls=()=>c.templateVault('status').then(status=>{
   if(!section.isConnected||session!==c.sessionIdentity())return;
   const message={
-   local:'This Wallet Server has no encrypted template sync. Templates remain on this desktop.',
+   local:'This Wallaby Dashboard has no encrypted template sync. Templates remain on this desktop.',
    locked:'An encrypted vault already exists. Recover it with the password that previously unlocked it.',
    relogin:'The vault wrapping changed. Sign out and sign in to unlock it again.',
    error:'The vault could not be verified. Your saved vault has been preserved.',
@@ -545,7 +582,7 @@ function accountPasswordControls(setAvailable){
  return section;
 }
 function login(family){
- const chooser=state.server?userChooser(family):c.el('p',{},'Connect to Wallet Server to select a user.');
+ const chooser=state.server?userChooser(family):c.el('p',{},'Connect to Wallaby Dashboard to select a user.');
  return page('Administration',chooser,logDownloads(),family.error&&state.server?c.el('p',{role:'alert'},family.error):null);
 }
 function noticesView(){
@@ -555,14 +592,14 @@ function noticesView(){
  const view=page('Notifications',list);
  if(c.getFamily().user&&(state.server||state.settings?.server_enabled)){
   const noticeStatus=c.getNoticeStatus();
-  const {loaded}=noticeStatus,error=noticeStatus.error||(!state.server?'Wallet Server is unavailable.':'');
+  const {loaded}=noticeStatus,error=noticeStatus.error||(!state.server?'Wallaby Dashboard is unavailable.':'');
   const rows=c.getNotices().notifications;
   const status=error?c.el('p',{class:'error-banner',role:'alert'},'Could not load server notifications. '+error):
    !loaded?c.el('p',{role:'status'},'Loading server notifications…'):
    !rows.length?c.el('p',{role:'status'},'No server notifications.'):null;
   view.append(c.el('section',{'aria-label':'Server notifications'},status,...rows.map(n=>
    c.el('article',{class:'card notification-card'},
-    c.button(n.text||n.message||'Wallet Server notification','notification-open',()=>c.go(n.target||n.page||'ownership'))))));
+    c.button(n.text||n.message||'Wallaby Dashboard notification','notification-open',()=>c.go(n.target||n.page||'ownership'))))));
  }else if(!operationNotices.length)view.append(c.el('p',{role:'status'},'No notifications.'));
  return view;
 }
@@ -586,9 +623,9 @@ function render(name,family){
  if(['totals','history'].includes(name)&&cache){if(!c.getReport())c.setReport(cache);c.cachedView(name);$('#main').prepend(c.el('p',{class:'subtle'},'Latest CGT run saved on this client. It is replaced by the next completed run.'));return true;}
  if(state.core&&(!state.server||!family.user)&&['balances','addresses'].includes(name)){replace(name==='balances'?localBalances():localAddresses(),name==='balances'?'Wallets':'Address Book');return true;}
  if(name==='notifications'){replace(noticesView(),'Notifications');return true;}
- if(name==='admin'&&!family.user){replace(login(family),'Wallet Server login');return true;}
+ if(name==='admin'&&!family.user){replace(login(family),'Wallaby Dashboard login');return true;}
  if(name==='builder'&&family.user&&state.logged_in&&state.scope?.endsWith('/'+family.user.id)&&$('#main #desktop-workflow-stage'))return false;
- if(!state.server&&!state.core){replace(page('Connections required',c.el('p',{},'Connect Bitcoin Core or the Wallet Server.'),c.button('Connections','primary',()=>c.go('connectivity'))),'Connections');return true;}
+ if(!state.server&&!state.core){replace(page('Connections required',c.el('p',{},'Connect Bitcoin Core or the Wallaby Dashboard.'),c.button('Connections','primary',()=>c.go('connectivity'))),'Connections');return true;}
  return false;
 }
 function workflowReady(){return state.server&&state.workflowReady===true&&state.capabilitySession===c.sessionIdentity();}
@@ -613,7 +650,7 @@ async function refreshServerNodeState(){
  try{
   const caps=await(await c.api('/api/client/v1/capabilities')).json();
   if(caps.version!==1||typeof caps.node_connected!=='boolean'||typeof caps.node_ready_for_builders!=='boolean')
-   throw Error('Invalid Wallet Server node status.');
+   throw Error('Invalid Wallaby Dashboard node status.');
   remoteLogsSupported=caps.remote_client_logs_version===1&&caps.remote_client_logs_policy==='authenticated_peers';
   inventory=caps.clients_inventory_version===1?1:0;
   connected=caps.node_connected;

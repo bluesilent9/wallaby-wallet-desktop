@@ -35,7 +35,7 @@ function panel(c,open){
   try{
    const result=await workflow('pending.cancel',{id:group.id,confirmed:true});
    if(result.id!==group.id||!['deleted','cancelled'].includes(result.state))
-    throw Error('Wallet Server has not confirmed removal of this transaction.');
+    throw Error('Wallaby Dashboard has not confirmed removal of this transaction.');
    if(generatedGroup?.id===group.id)generatedGroup=null;
    groups=groups.filter(row=>row.id!==group.id);
    if(result.state==='deleted'){
@@ -89,7 +89,7 @@ function panel(c,open){
   if(!root.isConnected)return;
   if(!groups.some(row=>row.id===review.id)){
    generatedGroup={id:review.id,number:review.number,label:review.label,state:'generated',requests:[],
-    delete_reason:'Wait for Wallet Server to respond to preparation.'};
+    delete_reason:'Wait for Wallaby Dashboard to respond to preparation.'};
    groups=[...groups,generatedGroup].sort((a,b)=>a.number-b.number);
    paint(true);
   }

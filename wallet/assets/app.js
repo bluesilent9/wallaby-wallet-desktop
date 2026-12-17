@@ -122,7 +122,7 @@ async function pollPresence(){
   const age=Math.max(0,Math.floor(performance.now()-lastInteraction));
   const state=await(await api('/api/presence?activity_age_ms='+age+'&page='+encodeURIComponent(route()))).json();
   if(!valid())return;
-  if(!Array.isArray(state.users))throw Error('Wallet Server presence is unavailable.');
+  if(!Array.isArray(state.users))throw Error('Wallaby Dashboard presence is unavailable.');
   presenceUsers=state.users;family.users=state.users.map(({online,presence,account_signed_in,...u})=>u);
   const current=family.users.find(u=>u.id===user);if(current)family.user=current;
   setAccountSessionSnapshot(state.account_presence_version===1?{session,profile,
@@ -146,11 +146,11 @@ async function pollNotices(){
   const result=await(await api('/api/notifications?'+query,{signal:controller.signal})).json();
   if(!current())return;
   if(!Array.isArray(result?.notifications)||result.notifications.some(n=>!n||typeof n!=='object')||!Number.isInteger(result.unread_count))
-   throw Error('Wallet Server returned an invalid notification list.');
+   throw Error('Wallaby Dashboard returned an invalid notification list.');
   const changed=noticeUser!==user||!!noticeError||JSON.stringify(noticeData)!==JSON.stringify(result);
   noticeData=result;noticeUser=user;noticeError='';
   if(changed&&route()==='notifications')renderLive();
-  else{updateHeader();if(changed&&route()==='balances')refreshArchiveNotices();}
+  else{updateHeader();if(changed&&['balances','vaults'].includes(route()))refreshArchiveNotices();}
   if(route()==='notifications'&&noticeData.unread_count)void markNoticesRead();
  }catch(e){
   if(!current())return;
@@ -210,7 +210,7 @@ document.addEventListener('click',event=>{
   confirmBuilderDiscard(()=>go(target,true));
  }
 },true);
-function go(name,confirmed=false){name=({nodes:'clients',mobiles:'connectivity',peers:'connectivity',connections:'connectivity',dashboard:'ownership',templates:'builder',descriptors:'ownership',login:'admin'})[name]||name;if(!confirmed&&route()==='builder'&&name!=='builder'&&currentPrivateBuilder()?.dirty?.()){confirmBuilderDiscard(()=>go(name,true));return;}if(name!==route()){WallabyBuilder.leave?.(family.user?.id+':'+family.ownership_context);navigationTarget=null;}if(!offline&&jobBlocks(name)){toast(status==='waiting'?'Your answer is needed on Terminal Activity.':'A job is running. Follow its progress on Terminal Activity.');name='activity';}const reason=lockReason(name);if(reason){toast(reason);return;}if(['addresses','builder'].includes(name)&&!offline)queueMicrotask(async()=>{if(name==='addresses'&&WallabyWorkspace.active?.kind==='wallet')try{await WallabyWorkspace.active.flush();}catch(e){toast(e.message);return;}loadFamily(true);});if(!offline)queueMicrotask(pollNotices);if(route()===name)render();else{builderNavigationConfirmed=confirmed;location.hash='/'+name;}}
+function go(name,confirmed=false){name=({nodes:'clients',mobiles:'connectivity',peers:'connectivity',connections:'connectivity',dashboard:'ownership',templates:'builder',descriptors:'ownership',login:'admin'})[name]||name;if(!confirmed&&route()==='builder'&&name!=='builder'&&currentPrivateBuilder()?.dirty?.()){confirmBuilderDiscard(()=>go(name,true));return;}if(name!==route()){bitarooDialog?.discard();WallabyBuilder.leave?.(family.user?.id+':'+family.ownership_context);navigationTarget=null;}if(!offline&&jobBlocks(name)){toast(status==='waiting'?'Your answer is needed on Terminal Activity.':'A job is running. Follow its progress on Terminal Activity.');name='activity';}const reason=lockReason(name);if(reason){toast(reason);return;}if(['addresses','builder'].includes(name)&&!offline)queueMicrotask(async()=>{if(name==='addresses'&&WallabyWorkspace.active?.kind==='wallet')try{await WallabyWorkspace.active.flush();}catch(e){toast(e.message);return;}loadFamily(true);});if(!offline)queueMicrotask(pollNotices);if(route()===name)render();else{builderNavigationConfirmed=confirmed;location.hash='/'+name;}}
 
 function toast(message){const t=$('#toast');t.textContent=message;t.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.hidden=true,4500);}
 async function api(path,options={}){
@@ -330,21 +330,54 @@ async function restoreMempoolTracking(){
 let profileBusy=false;
 function resetProfileBrowser(){try{sessionStorage.removeItem('wallaby-session-v1-build1');}catch{}token='';sessionReady=null;location.hash='/admin';location.reload();}
 function confirmProfile(message){return new Promise(resolve=>{let answer=false;const dialog=el('dialog',{class:'wallaby-dialog','aria-labelledby':'profile-confirm-question'},el('h2',{id:'profile-confirm-question'},message),el('div',{class:'family-actions'},button('No','outline',()=>dialog.close()),button('Yes','danger',()=>{answer=true;dialog.close();})));dialog.addEventListener('close',()=>{dialog.remove();resolve(answer);},{once:true});document.body.append(dialog);dialog.showModal();dialog.querySelector('button').focus();});}
+function askBackupPassphrase(creating){
+ return new Promise(resolve=>{
+  const label=creating?'Set a backup passphrase':'Enter the backup passphrase';
+  const input=el('input',{type:'password',minLength:12,maxLength:256,autocomplete:creating?'new-password':'off',
+   required:true,'aria-label':label});
+  const confirm=creating?el('input',{type:'password',minLength:12,maxLength:256,autocomplete:'new-password',
+   required:true,'aria-label':'Confirm backup passphrase'}):null;
+  const form=el('form',{},el('h2',{},label),el('p',{},
+   creating?'This encrypts the Bitaroo API keys inside profile.7z. Keep the passphrase for restoring those keys.':'This opens the encrypted Bitaroo API keys inside profile.7z.'),
+   field(label,input),confirm?field('Confirm backup passphrase',confirm):null,
+   el('div',{class:'family-actions'},button('Cancel','outline',()=>dialog.close()),el('button',{type:'submit',class:'button primary'},'Continue')));
+  const dialog=el('dialog',{class:'wallaby-dialog','aria-label':label},form);
+  let answer=null;
+  confirm?.addEventListener('input',()=>confirm.setCustomValidity(''));
+  input.addEventListener('input',()=>confirm?.setCustomValidity(''));
+  form.addEventListener('submit',event=>{
+   event.preventDefault();
+   if(confirm&&confirm.value!==input.value){confirm.setCustomValidity('The passphrases do not match.');confirm.reportValidity();return;}
+   const bytes=new TextEncoder().encode(input.value);
+   answer=btoa(String.fromCharCode(...bytes)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+   dialog.close();
+  });
+  dialog.addEventListener('close',()=>{input.value='';if(confirm)confirm.value='';dialog.remove();resolve(answer);},{once:true});
+  document.body.append(dialog);dialog.showModal();input.focus();
+ });
+}
+async function profileArchiveRequest(path,options,creating){
+ try{return await api(path,options);}
+ catch(error){if(error.status!==428)throw error;}
+ const passphrase=await askBackupPassphrase(creating);
+ if(passphrase===null)return null;
+ return api(path,{...options,headers:{...options.headers,'X-Wallaby-Profile-Passphrase':passphrase}});
+}
 function administrationView(){
  const state=el('p',{class:'subtle',role:'status'},profileBusy?'Working with the shared wallet server profile…':''),input=el('input',{type:'file',accept:'.7z','aria-label':'Load profile.7z',hidden:true});
- const save=button('Save','primary',async()=>{if(profileBusy)return;profileBusy=true;state.textContent='Compressing the shared profile…';sync();try{const response=await api('/api/profile/save');const blob=await response.blob();const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'profile.7z'});link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);state.textContent='Profile download ready: profile.7z';}catch(error){state.textContent=error.message;}finally{profileBusy=false;if(route()==='admin'&&!state.isConnected)render();else sync();}},'download');
+ const save=button('Save','primary',async()=>{if(profileBusy)return;profileBusy=true;state.textContent='Compressing the shared profile…';sync();try{const response=await profileArchiveRequest('/api/profile/save',{},true);if(!response){state.textContent='Profile save cancelled.';return;}const blob=await response.blob();const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'profile.7z'});link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);state.textContent='Profile download ready: profile.7z';}catch(error){state.textContent=error.message;}finally{profileBusy=false;if(route()==='admin'&&!state.isConnected)render();else sync();}},'download');
  const load=button('Load','outline',()=>input.click(),'upload'),clear=button('Clear','danger',async()=>{if(profileBusy||!await confirmProfile('Clear the entire shared wallet server profile for every connected browser? Save profile.7z first if you want to keep it. Original files outside the wallet server will not be changed.'))return;profileBusy=true;sync();state.textContent='Clearing the shared profile…';try{await post('/api/profile/clear',{});resetProfileBrowser();}catch(error){state.textContent=error.message;profileBusy=false;sync();}},'refresh');
  function sync(){for(const b of [save,load,clear])b.disabled=profileBusy;}
- input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.name!=='profile.7z'){state.textContent='Select the file named exactly profile.7z.';input.value='';return;}if(file.size>256*1024*1024){state.textContent='Select a profile archive up to 256 MB.';return;}if(!await confirmProfile('Load this profile and replace the shared wallet server data for every connected browser? Save the current profile first if you want to keep it.')){input.value='';return;}profileBusy=true;sync();state.textContent='Validating and loading profile.7z…';try{await api('/api/profile/load?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':'application/x-7z-compressed'},body:file});resetProfileBrowser();}catch(error){state.textContent=error.message;profileBusy=false;sync();input.value='';}});
- sync();return el('section',{class:'administration-page'},el('p',{class:'eyebrow'},'SYSTEM'),el('h1',{},'Administration'),el('section',{class:'card profile-management'},el('div',{class:'section-title'},icon('settings'),el('h2',{},'Wallet Server Profile')),el('p',{class:'intro'},'Load, save or clear the shared family wallet server: users, public descriptors, records, reports, templates and prepared transactions.'),el('div',{class:'family-actions'},load,save,clear),input,state,el('p',{class:'subtle'},'Downloads use the fixed filename profile.7z and your browser’s save location or Save dialog. Only that exact filename can be loaded.')),WallabyFamily.admin(familyContext()),WallabyDesktop.logDownloads());
+ input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.name!=='profile.7z'){state.textContent='Select the file named exactly profile.7z.';input.value='';return;}if(file.size>256*1024*1024){state.textContent='Select a profile archive up to 256 MB.';return;}if(!await confirmProfile('Load this profile and replace the shared wallet server data for every connected browser? Save the current profile first if you want to keep it.')){input.value='';return;}profileBusy=true;sync();state.textContent='Validating and loading profile.7z…';try{const response=await profileArchiveRequest('/api/profile/load?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':'application/x-7z-compressed'},body:file},false);if(!response){state.textContent='Profile load cancelled.';profileBusy=false;sync();input.value='';return;}resetProfileBrowser();}catch(error){state.textContent=error.message;profileBusy=false;sync();input.value='';}});
+ sync();return el('section',{class:'administration-page'},el('p',{class:'eyebrow'},'SYSTEM'),el('h1',{},'Administration'),el('section',{class:'card profile-management'},el('div',{class:'section-title'},icon('settings'),el('h2',{},'Wallaby Dashboard Profile')),el('p',{class:'intro'},'Load, save or clear the shared family wallet server: users, public descriptors, records, reports, templates and prepared transactions.'),el('div',{class:'family-actions'},load,save,clear),input,state,el('p',{class:'subtle'},'Downloads use the fixed filename profile.7z. If the profile has Bitaroo API keys, saving and restoring those keys requires a backup passphrase.')),WallabyFamily.admin(familyContext()),WallabyDesktop.logDownloads());
 }
 
 function openWalletHistory(w,card){hideTip();WallabyWalletHistory.open({el,btc,api,hideTip,navigate:query=>{setMempoolInput(query);go('fees');void searchBlockchain();}},w,card);}
-function vaultsView(){return WallabyVaults.view({known:family.known_vaults,el,icon,resourceIcons,btc,api,showTip,delayHideTip,openHistory:openWalletHistory,historyOpen:()=>WallabyWalletHistory.isOpen(),refresh:renderLive,active:()=>route()==='vaults'});}
+function vaultsView(){return el('div',{},walletArchiveNotices(false),WallabyVaults.view({known:family.known_vaults,el,icon,resourceIcons,btc,api,showTip,delayHideTip,openHistory:openWalletHistory,historyOpen:()=>WallabyWalletHistory.isOpen(),refresh:renderLive,active:()=>route()==='vaults'}));}
 let clientState=null,clientsBusy=false;
 function clientScope(){return WallabyDesktop.profileScope()+'|'+family.user?.id+'|'+token;}
 function legacyClientRows(nodes,offlineOnly){
- if(!Array.isArray(nodes))throw Error('Wallet Server returned an invalid node list.');
+ if(!Array.isArray(nodes))throw Error('Wallaby Dashboard returned an invalid node list.');
  return nodes.filter(n=>!offlineOnly||!n.connected).map(n=>({
   id:'node-'+n.id,node_id:n.id,kind:'node',hostname:n.hostname,connected:n.connected,
   mac:n.mac,last_seen_utc:n.last_seen_utc,client_version:null,
@@ -383,7 +416,7 @@ async function pollClients(){
  }catch(error){
   if(clientScope()!==scope)return;
   clientState={scope,rows:clientState?.scope===scope?clientState.rows:[],
-   legacy:clientState?.scope===scope&&clientState.legacy,error:'Could not refresh Clients from Wallet Server.'};
+   legacy:clientState?.scope===scope&&clientState.legacy,error:'Could not refresh Clients from Wallaby Dashboard.'};
  }finally{
   clientsBusy=false;
   if(route()==='clients'&&clientScope()===scope&&$('#clients-inventory'))paintClients($('#clients-inventory'));
@@ -393,7 +426,7 @@ setInterval(pollClients,4000);
 function deleteNodeControl(n){
  return button('Delete Node','small danger',()=>{
   const feedback=el('p',{role:'alert'}),dialog=el('dialog',{class:'wallaby-dialog'},
-   el('h2',{},'Delete '+n.hostname+' from Wallet Server?'),
+   el('h2',{},'Delete '+n.hostname+' from Wallaby Dashboard?'),
    el('p',{},'This removes the remembered node and its pending requests. Remote wallets are not deleted. Existing signing keys and confirmed history remain recorded. Portable disc work can be assigned to another Agent with the matching disc loaded. A wallet creation using this node may need to be restarted.'),feedback);
   const close=()=>{dialog.close();dialog.remove();};
   dialog.append(button('Keep node','outline',close),button('Delete Node','danger',async()=>{
@@ -404,13 +437,13 @@ function deleteNodeControl(n){
  });
 }
 function clientVersion(value){
- const match=typeof value==='string'&&value.match(/^(\d+)\.0\.0~dev(\d+)$/);
- return match?'V'+match[1]+' Build '+match[2]:value||'Not reported';
+ const match=typeof value==='string'&&value.match(/^([1-9]\d*)\.\d+\.\d+(?:~dev([1-9]\d*))?$/);
+ return match?'V'+match[1]+(match[2]?' Build '+match[2]:''):value||'Not reported';
 }
 function paintClients(page){
  const state=clientState?.scope===clientScope()?clientState:null;
  const status=page.querySelector('.client-summary'),warning=page.querySelector('.client-refresh-warning');
- const message=!state?'Checking for clients…':state.legacy?'This Server reports registered nodes only. Update Wallet Server for Desktop and mobile reporting.':'';
+ const message=!state?'Checking for clients…':state.legacy?'This Server reports registered nodes only. Update Wallaby Dashboard for Desktop and mobile reporting.':'';
  if(status.textContent!==message)status.textContent=message;
  const error=state?.error||'';
  if(warning.textContent!==error)warning.textContent=error;
@@ -658,7 +691,7 @@ for(const [index,rate]of data.rates.entries()){
  const list=el('dl',{class:'fee-rates'},el('div',{class:'fee-rate-row'},el('dt',{},'AUD · '+size+' vB'),el('dd',{},el('span',{class:'fee-rate-value fee-aud','data-unit':'AUD',title:'Estimated AUD fee for a '+size+' vB reference transaction'},estimate?.aud||'Unavailable'))));
  for(const [unit,raw]of [['sat/KB',converted.sat_kb],['BTC/vB',converted.btc_vb],['BTC/KB',converted.btc_kb]]){const small=unit==='BTC/KB'&&WallabyFees.btcTooSmall(raw),display=small?'Fee number too small to be displayed in these units':unit.startsWith('BTC')?WallabyFees.grouped(raw):raw,copy=copyValue(unit,raw);if(small){copy.disabled=true;copy.title=display;copy.removeAttribute('data-copy-value');}list.append(el('div',{class:'fee-rate-row'},el('dt',{},unit),el('dd',{},el('span',{class:'fee-rate-value'+(small?' fee-too-small':''),'data-unit':unit},display),copy)));}card.append(list);grid.append(card);
 }return grid;}
-function feesView(deferBlocks=false){const guest=mempoolGuest();const view=el('section',{class:'fees-page'},hero('YOUR NODE’S MEMPOOL','Mempool',guest==='server'?'Estimate fees, view pending and mined blocks, and look up transaction IDs through Wallet Server.':guest?'Estimate fees, view pending and mined blocks, and look up transaction IDs using local Bitcoin Core.':'Estimate fees, view pending and mined blocks, and search Bitcoin transactions, outputs and addresses through your connected nodes.'));
+function feesView(deferBlocks=false){const guest=mempoolGuest();const view=el('section',{class:'fees-page'},hero('YOUR NODE’S MEMPOOL','Mempool',guest==='server'?'Estimate fees, view pending and mined blocks, and look up transaction IDs through Wallaby Dashboard.':guest?'Estimate fees, view pending and mined blocks, and look up transaction IDs using local Bitcoin Core.':'Estimate fees, view pending and mined blocks, and search Bitcoin transactions, outputs and addresses through your connected nodes.'));
 view.mempoolScope=mempoolScope;
 if(offline){view.append(el('div',{class:'info-banner'},icon('info'),'Live fee estimates are available in the running Wallaby wallet server. This saved report stays offline and does not refresh market data.'));return view;}
 if(guest==='unavailable'){view.append(note('Connect Bitcoin Core in Connections to use Mempool while signed out.'));return view;}
@@ -718,20 +751,30 @@ function bitarooObserve(value){
 function bitarooApply(state,data,submitted=false){
  if(bitarooCurrent()!==state)return;
  state.accounts=data.accounts;
+ state.verificationSupported=data.verification_version===1;
+ state.keyControlsSupported=data.key_controls_version===1;
+ state.annualZipSupported=data.annual_zip_version===1;
  if(!state.pulsed||submitted)state.activity=bitarooActivity(data.activity);
  state.error='';state.failures=0;
  state.lastSuccess=Date.now();state.expires=state.lastSuccess+(state.activity.active?2500:12000);
 }
 function bitarooPaint(){
+ bitarooDialog?.refresh?.();
  for(const card of document.querySelectorAll('[data-bitaroo-connection]'))card.paintBitaroo?.();
  updateOwnershipUploads();
 }
 async function bitarooRequest(state,payload){
  const response=await fetch('/desktop/api/bitaroo.sync',payload?{method:'POST',headers:{'Content-Type':'application/json','X-Session-Token':state.token},body:JSON.stringify(payload)}:{headers:{'X-Session-Token':state.token}});
- if(response.status===404)throw Error('Update Wallet Server to enable Bitaroo API sync.');
- if(response.status===409)throw Error('Your Wallet session changed. Reopen Ownership before retrying.');
- if(response.status===503)throw Error('Wallet Server could not be reached. Check Connections.');
- if(!response.ok)throw Error('Wallet Server could not save or check Bitaroo settings. Check the selection and try again.');
+ if(response.status===404)throw Error('Update Wallaby Dashboard to enable Bitaroo API sync.');
+ if(response.status===409){
+  const result=await response.json().catch(()=>null);
+  throw Error(result?.error||'Your Wallet session changed. Reopen Ownership before retrying.');
+ }
+ if(response.status===503)throw Error('Wallaby Dashboard could not be reached. Check Connections.');
+ if(!response.ok){
+  const result=await response.json().catch(()=>null);
+  throw Error((payload?.verify||payload?.annual_action)&&result?.error?result.error:'Wallaby Dashboard could not save or check Bitaroo settings. Check the selection and try again.');
+ }
  return await response.json();
 }
 async function refreshBitarooSync(force=false){
@@ -773,7 +816,14 @@ async function bitarooSave(state,kind,changes,files=[]){
    payload.files=await bitarooFiles(files);
   }
   if(bitarooCurrent()!==state) return;
-  bitarooApply(state,await bitarooRequest(state,payload),true);
+  const result=await bitarooRequest(state,payload);
+  bitarooApply(state,result,true);
+  if(payload.verify&&bitarooCurrent()===state){
+   const statements={verified:'Bitaroo records verified.',partial:'Bitaroo verification is incomplete. Open the account for details.',
+    discrepancy:'Bitaroo records differ. Open the account for details.'};
+   toast(statements[result.verification_result?.status]||'Open the account for the verification result.');
+  }
+  return result;
  }finally{
   state.saving.delete(kind);
   if(bitarooCurrent()===state){state.expires=0;bitarooPaint();updateHeader();void refreshBitarooSync();}
@@ -781,45 +831,166 @@ async function bitarooSave(state,kind,changes,files=[]){
 }
 function openBitaroo(account,title,card){
  const state=bitarooCurrent();if(bitarooDialog||!state||state.saving.size)return;
- const key=el('input',{id:'bitaroo-api-key',type:'password',maxLength:4096,autocomplete:'off',spellcheck:false,
-  placeholder:state.accounts?.[account]?.configured?'A key is saved. Enter a replacement if needed.':'Enter a Bitaroo read-only key'});
- const input=el('input',{type:'file',accept:'.pdf,application/pdf',multiple:true,hidden:true,id:'bitaroo-pdf-input'});
- let files=[];
- const hint=el('p',{class:'subtle',role:'status'},'Click outside to apply. Blank keeps the existing key.');
- const upload=button('Upload Bitaroo PDFs','outline',()=>input.click());
- input.addEventListener('change',()=>{
-  const list=Array.from(input.files).filter(file=>file.name.toLowerCase().endsWith('.pdf'));
-  files=[];
-  if(!list.length){hint.textContent='Select PDF statements from this Bitaroo account.';return;}
-  if(list.length>100||list.some(file=>file.size===0||file.size>16*1024*1024)||list.reduce((sum,file)=>sum+file.size,0)>BITAROO_LIMIT){
-   hint.textContent='Choose up to 100 PDFs, at most 16 MiB each and 45 MiB in total.';
+ const accountInfo=()=>state.accounts?.[account];
+ const keyRow=el('div',{class:'bitaroo-key-row'});
+ const keyError=el('p',{class:'bitaroo-key-error',role:'alert'});
+ let keyBox=null, keyInput=null, keyBusy=false;
+ async function updateKey(value){
+  if(keyBusy||closed)return;
+  if(value===null&&!keyInput?.value.trim()){keyError.textContent='Enter the complete Bitaroo API key.';return;}
+  keyBusy=true;keyError.textContent='';
+  keyRow.querySelector('button').disabled=true;
+  try{
+   await bitarooSave(state,account,{api_key:value===null?keyInput.value.trim():''});
+   if(!closed&&bitarooCurrent()===state)renderKey();
+  }catch(error){
+   if(!closed)keyError.textContent=error.message;
+  }finally{
+   keyBusy=false;
+   const action=keyRow.querySelector('button');
+   if(action)action.disabled=false;
+  }
+ }
+ function paintKey(){
+  if(keyBox)keyBox.dataset.health=accountInfo()?.key_health||'checking';
+ }
+ function renderKey(){
+  if(keyInput)keyInput.value='';
+  if(keyBox)keyBox.textContent='';
+  keyBox=keyInput=null;
+  keyRow.replaceChildren();
+  if(!state.keyControlsSupported){
+   keyRow.append(el('p',{class:'subtle'},'Update Wallaby Dashboard to manage the API key.'));
    return;
   }
-  files=list;hint.textContent='PDFs selected. Click outside to import them.';
+  if(accountInfo()?.configured){
+   const box=keyBox=el('div',{class:'bitaroo-key-value','aria-label':'Saved Bitaroo API key'},'Loading saved key…');
+   keyRow.append(box,el('button',{type:'button',class:'bitaroo-key-delete','aria-label':'Delete API key',
+    title:'Delete API key',onclick:()=>void updateKey('')},'×'));
+   paintKey();
+   void bitarooRequest(state,{kind:account,reveal_key:true}).then(result=>{
+    if(!closed&&bitarooCurrent()===state&&keyBox===box)box.textContent=result.api_key??'Saved key unavailable';
+   }).catch(()=>{
+    if(!closed&&keyBox===box)box.textContent='Saved key unavailable';
+   });
+   return;
+  }
+  keyInput=el('input',{id:'bitaroo-api-key',type:'password',maxLength:4096,autocomplete:'off',spellcheck:false,
+   'aria-label':'Bitaroo API key',placeholder:'Enter a Bitaroo read-only key'});
+  keyInput.addEventListener('keydown',event=>{
+   if(event.key==='Enter'){event.preventDefault();void updateKey(null);}
+  });
+  keyRow.append(keyInput,el('button',{type:'button',class:'bitaroo-key-save','aria-label':'Check and save API key',
+   title:'Check and save API key',onclick:()=>void updateKey(null)},'✓'));
+  keyInput.focus();
+ }
+ const input=el('input',{type:'file',accept:'.zip,application/zip',hidden:true,id:'bitaroo-zip-input'});
+ const hint=el('p',{class:'subtle',role:'status'},'');
+ let selectedYear=null,annualBusy=false,paged=null;
+ async function annualAction(changes,file){
+  if(closed||annualBusy)return;
+  annualBusy=true;hint.textContent=file?'Checking the Bitaroo ZIP…':'Updating the review…';paintDetails();
+  try{
+   if(file)changes.zip=(await bitarooFiles([file]))[0].base64;
+   if(bitarooCurrent()!==state)return;
+   if(changes.annual_action==='page'){
+    paged=(await bitarooRequest(state,{kind:account,...changes})).annual_review;
+   }else{
+    await bitarooSave(state,account,changes);
+    paged=null;
+   }
+   if(!closed)hint.textContent='';
+  }catch(error){
+   if(!closed)hint.textContent=error.message;
+  }finally{
+   annualBusy=false;
+   if(!closed)paintDetails();
+  }
+ }
+ input.addEventListener('change',()=>{
+  const [file]=input.files,year=selectedYear;
+  input.value='';selectedYear=null;
+  if(!file)return;
+  if(!file.name.toLowerCase().endsWith('.zip')||file.size===0||file.size>12*1024*1024){
+   hint.textContent='Choose one Bitaroo ZIP file up to 12 MiB.';return;
+  }
+  void annualAction({annual_action:'upload',year},file);
  });
+ const yearLabel=year=>(year-1)+' - '+year+' Financial Year';
+ function discrepancyTable(review){
+  const section=el('section',{class:'bitaroo-discrepancies'},el('h3',{},'Transaction Discrepancies'),
+                   el('p',{class:'subtle'},yearLabel(review.year)));
+  if(!review.pending){section.append(el('p',{},'No discrepancies remain.'));return section;}
+  const table=el('table',{},el('thead',{},el('tr',{},
+   ...['Date and time (UTC)','Type','Saved records','Bitaroo PDFs','Correct'].map(text=>el('th',{scope:'col'},text)))),
+   el('tbody',{},...review.rows.map(row=>el('tr',{},
+    el('td',{},row.when.replace('T',' ').replace('+00:00','')),el('td',{},row.kind),
+    el('td',{},row.before||'No record'),el('td',{},row.after||'No record'),
+    el('td',{},el('button',{type:'button',class:'bitaroo-key-save',disabled:annualBusy,
+     'aria-label':'Correct '+row.kind+' at '+row.when,onclick:()=>void annualAction({
+      annual_action:'accept',review_id:review.id,discrepancy_id:row.id})},'✓'))))));
+  const changePage=page=>void annualAction({annual_action:'page',review_id:review.id,page});
+  section.append(el('div',{class:'bitaroo-table-scroll'},table));
+  if(review.pending>20)section.append(el('div',{class:'bitaroo-review-pages'},
+   el('button',{type:'button',disabled:annualBusy||review.page===0,onclick:()=>changePage(review.page-1)},'Previous'),
+   el('span',{},(review.page*20+1)+'–'+(review.page*20+review.rows.length)+' of '+review.pending),
+   el('button',{type:'button',disabled:annualBusy||(review.page+1)*20>=review.pending,onclick:()=>changePage(review.page+1)},'Next')));
+  return section;
+ }
+ const status=el('div',{class:'bitaroo-check-details'});
+ function paintDetails(){
+  const info=accountInfo(),check=info?.verification,last=info?.verification_result;
+  const errors=[];
+  if(state.error)errors.push(state.error);
+  if(info?.status!=='green'&&info?.message)errors.push(info.message,...(info.history_details||[]));
+  for(const {year,verified} of check?.years||[]){
+   if(!verified)errors.push('Verify the '+(year-1)+' - '+year+' Financial Year using the AUD and BTC PDFs.');
+  }
+  if(last&&last.status!=='verified'){
+   errors.push(last.status==='discrepancy'?'The last PDF upload differs from saved records.':'The last PDF upload did not verify a complete financial year.',
+    ...(last.details||[]));
+  }
+  status.replaceChildren();
+  if(errors.length)status.append(el('h3',{},'Errors'),el('ul',{},...[...new Set(errors)].map(line=>el('li',{},line))));
+  if(!check)return;
+  status.append(el('h3',{},'Verified Financial Years'));
+  const years=check.years?.length?check.years:
+   !info.ready&&state.annualZipSupported&&check.financial_year?
+   [{year:2000+Number(check.financial_year.slice(-2)),verified:false}]:[];
+  if(years.length){
+   status.append(el('ul',{class:'bitaroo-verified-years'},...years.map(({year,verified})=>
+    el('li',{class:verified?'year-verified':'year-unverified'},
+     el('button',{type:'button',disabled:annualBusy||!state.annualZipSupported,
+      'aria-label':yearLabel(year)+', '+(verified?'verified':'unverified')+'. Upload Bitaroo ZIP',
+      onclick:()=>{selectedYear=year;input.click();}},yearLabel(year))))));
+  }else{
+   status.append(el('p',{},check.years?'No completed financial years with Bitaroo records.':'Update Wallaby Dashboard to see verification by financial year.'));
+  }
+  if(!state.annualZipSupported)status.append(el('p',{class:'subtle'},'Update Wallaby Dashboard to upload Bitaroo ZIP reports.'));
+  const review=info.annual_review;
+  if(review)status.append(discrepancyTable(paged?.id===review.id&&paged.pending===review.pending?paged:review));
+ }
  const dialog=el('dialog',{class:'wallaby-dialog bitaroo-sync-dialog','aria-labelledby':'bitaroo-sync-heading'},
-  el('h2',{id:'bitaroo-sync-heading'},title),field('Bitaroo API key',key),input,upload,hint);
+  el('h2',{id:'bitaroo-sync-heading'},title),el('p',{class:'bitaroo-key-label'},'Bitaroo API key'),keyRow,keyError,input,hint,status);
  let closed=false;
- const finish=commit=>{
+ const finish=()=>{
   if(closed)return;closed=true;
-  const entered=key.value.trim(),queued=files;
-  files=[];key.value='';input.value='';
+  if(keyInput)keyInput.value='';if(keyBox)keyBox.textContent='';input.value='';
   dialog.close();dialog.remove();bitarooDialog=null;
   const restored=card.isConnected?card:[...document.querySelectorAll('[data-bitaroo-connection]')]
     .find(node=>node.dataset.bitarooConnection===account&&node.dataset.owner===state.owner);
   (restored&&!restored.disabled?restored:$('#main'))?.focus({preventScroll:true});
-  if(commit&&bitarooCurrent()===state&&(entered||queued.length))void bitarooSave(state,account,entered?{api_key:entered}:{},queued).catch(e=>toast(e.message));
  };
- dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
+ dialog.addEventListener('cancel',event=>{event.preventDefault();finish();});
  let outsideDown=false;
  const outside=event=>{
   const rect=dialog.getBoundingClientRect();
   return event.target===dialog&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom);
  };
  dialog.addEventListener('pointerdown',event=>{outsideDown=outside(event);});
- dialog.addEventListener('click',event=>{if(outsideDown&&outside(event))finish(true);outsideDown=false;});
- document.body.append(dialog);bitarooDialog={dialog,discard:()=>finish(false)};
- dialog.showModal();key.focus();
+ dialog.addEventListener('click',event=>{if(outsideDown&&outside(event))finish();outsideDown=false;});
+ document.body.append(dialog);bitarooDialog={dialog,discard:()=>finish(),refresh:()=>{paintKey();paintDetails();}};
+ dialog.showModal();renderKey();paintDetails();
 }
 function accountUploadControl(user){
  if(settings.non_bitaroo_smsf===undefined)settings.non_bitaroo_smsf=family.users.map(u=>u.id);
@@ -843,8 +1014,8 @@ function accountUploadControl(user){
     if(info.enabled)ids.delete(user.id);else ids.add(user.id);
     settings[setting]=[...ids];
    }
-   const colour=tick.checked?'disabled':!own?'pending':state?.error?'red':info?.status||'pending';
-   const message=tick.checked?'Not applicable':!own?'Sign in as '+user.name+' to manage this account.':busy&&state.saving.has(kind)?'Saving Bitaroo settings…':state?.error||info?.message||'Checking Bitaroo sync…';
+   const colour=tick.checked?'disabled':!own?'pending':state?.error?'red':info?.verified?'green':info?'red':'pending';
+   const message=tick.checked?'Not applicable':!own?'Sign in as '+user.name+' to manage this account.':busy&&state.saving.has(kind)?'Saving Bitaroo settings…':colour==='red'?'Error':colour==='green'?'':'Checking Bitaroo connection…';
    if(statusLine.textContent!==message)statusLine.textContent=message;
    tick.disabled=!own||busy;
    card.disabled=tick.checked||!own;
@@ -952,11 +1123,17 @@ function renderLive(){
  const focused=document.activeElement;if(document.querySelector('dialog[open]')||focused?.closest?.('#main input,#main select,#main textarea,#main [contenteditable=true]'))return;
  if(route()==='fees'&&updateMempoolLive())return;
  if(route()==='clients'&&$('#clients-inventory')){paintClients($('#clients-inventory'));return;}
+ const focusedBitaroo=focused?.matches('[data-bitaroo-connection]')?focused.dataset:null;
  const x=window.scrollX,y=window.scrollY,positions=Array.from(document.querySelectorAll('#main [id]')).filter(n=>n.scrollTop||n.scrollLeft).map(n=>[n.id,n.scrollTop,n.scrollLeft]);render();
+ if(focusedBitaroo){
+  const card=[...document.querySelectorAll('[data-bitaroo-connection]')].find(node=>
+   node.dataset.owner===focusedBitaroo.owner&&node.dataset.bitarooConnection===focusedBitaroo.bitarooConnection);
+  card?.focus({preventScroll:true});
+ }
  for(const[id,top,left]of positions){const n=document.getElementById(id);if(n){n.scrollTop=top;n.scrollLeft=left;}}window.scrollTo(x,y);
 }
 async function loadFamily(live=false){if(family.loading)return;family.loading=true;const snapshot=family;try{await ensureSession();const session=token;const data=await(await api('/api/family')).json();if(family!==snapshot)return;if(session!==token){family.loading=false;return;}if(family.report_generation!==data.report_generation)report=null;family={...data,loaded:true,loading:false,error:data.last_job_error?.message||data.restore_error||''};if(!live)Object.assign(settings,data.settings||{});activityStarted=activityStarted||!!data.activity_started;if(!data.report_ready&&!(backgroundJob()&&family.ownership_available&&jobActive()))report=null;queueMicrotask(pollPresence);}catch(e){if(family!==snapshot)return;family.loading=false;family.loaded=true;family.error=e.message;}if(live)renderLive();else render();}
-async function familyAction(path,data,target){if(path==='/api/ownership/save'&&family.descriptor_history_ready!==false)return startJob('balances',data);try{const previous=family.user?.id,previousScope=previous+':'+family.ownership_context;const result=path==='/api/logout'?await WallabyDesktop.logout():path==='/api/login'&&data.user_id?await WallabyAuth.login(family.users.find(u=>u.id===data.user_id),post,templateVault,{switching:!!previous&&previous!==data.user_id}):await post(path,data);if(path==='/api/logout'){bitarooDialog?.discard();bitarooSync=null;resetWalletOwner();resetMempoolTracking();privateDraftSession=null;token='';sessionReady=null;try{sessionStorage.removeItem('wallaby-session-v1-build1');}catch{}}if(family.report_generation!==result.report_generation)report=null;family={...result,loaded:true,loading:false,error:result.restore_error||''};if(!result.report_ready)report=null;if(path==='/api/ownership/save')toast('Ownership saved. Wallets can be viewed now; balance verification is waiting for complete node history.');if(previous!==family.user?.id){privateDraftSession=null;resetWalletOwner();resetMempoolTracking();jobEpoch++;WallabyBuilder.leave?.(previousScope);resetNotices();presenceUsers=[];clientState=null;queueMicrotask(pollPresence);queueMicrotask(pollNotices);activityStarted=!!result.activity_started;report=null;logs.length=0;pending=null;status='idle';serverBusy=false;lastSequence=0;jobLoaded=false;followJob=false;addressOwnerFilter='all';for(const key of Object.keys(selected))delete selected[key];settings={taxpayer:family.user?.name||'',financial_year:'',timezone:'',carried_losses:'0',include_fiat_fees:false,matching_window:'week',refresh_descriptor_history:false,...(family.settings||{})};}if(path==='/api/login'&&target==='home'){target=family.login_page==='balances'?'balances':'ownership';}if(target)go(target);else render();if(route()===target)render();return true;}catch(e){if(!e.cancelled){family.error=e.message;render();}return false;}}
+async function familyAction(path,data,target){if(path==='/api/ownership/save'&&family.descriptor_history_ready!==false)return startJob('balances',data);try{const previous=family.user?.id,previousScope=previous+':'+family.ownership_context;const result=path==='/api/logout'?await WallabyDesktop.logout():path==='/api/login'&&data.user_id?await WallabyAuth.login(family.users.find(u=>u.id===data.user_id),post,templateVault,{switching:!!previous&&previous!==data.user_id}):await post(path,data);if(path==='/api/logout'){bitarooDialog?.discard();bitarooSync=null;resetWalletOwner();resetMempoolTracking();privateDraftSession=null;token='';sessionReady=null;try{sessionStorage.removeItem('wallaby-session-v1-build1');}catch{}}if(family.report_generation!==result.report_generation)report=null;family={...result,loaded:true,loading:false,error:result.restore_error||''};if(!result.report_ready)report=null;if(path==='/api/ownership/save')toast('Ownership saved. Wallets can be viewed now; balance verification is waiting for complete node history.');if(previous!==family.user?.id){bitarooDialog?.discard();bitarooSync=null;privateDraftSession=null;resetWalletOwner();resetMempoolTracking();jobEpoch++;WallabyBuilder.leave?.(previousScope);resetNotices();presenceUsers=[];clientState=null;queueMicrotask(pollPresence);queueMicrotask(pollNotices);activityStarted=!!result.activity_started;report=null;logs.length=0;pending=null;status='idle';serverBusy=false;lastSequence=0;jobLoaded=false;followJob=false;addressOwnerFilter='all';for(const key of Object.keys(selected))delete selected[key];settings={taxpayer:family.user?.name||'',financial_year:'',timezone:'',carried_losses:'0',include_fiat_fees:false,matching_window:'week',refresh_descriptor_history:false,...(family.settings||{})};}if(path==='/api/login'&&target==='home'){target=family.login_page==='balances'?'balances':'ownership';}if(target)go(target);else render();if(route()===target)render();return true;}catch(e){if(!e.cancelled){family.error=e.message;render();}return false;}}
 function scrollOwnership(id){navigationTarget={page:'ownership',id,until:performance.now()+2000};settleNavigation();}
 function ownershipView(){
  return WallabyFamily.ownership({...familyContext(),descriptorReady:family.descriptors_ready});
@@ -1040,7 +1217,7 @@ function transactionBuilderView(){
 function walletBuilderView(){return WallabyWorkspace.page({kind:'wallet',userId:family.user.id,el,api,go,reloadFamily:loadFamily,renderContent:workspace=>WallabyWalletBuilder.view({el,icon,api,active:()=>route()==='walletbuilder',go,reloadFamily:loadFamily,workspace,connectionReady:()=>family.node_ready})});}
 function familyContext(){return {accountUploadControl,el,button,icon,go,data:family,canManageUser,action:familyAction,refresh:render,uploadControl,settings,startJob,familyUploadReady};}
 function appendLog(text){text=displayText(text);logs.push(String(text));const node=$('#console-log');if(node){const atBottom=node.scrollHeight-node.scrollTop-node.clientHeight<65;node.append(document.createTextNode(String(text)+'\n'));if(atBottom)node.scrollTop=node.scrollHeight;}}
-function consoleView(){return el('section',{class:'console-card','aria-label':'Wallet Server activity log'},el('div',{class:'console-title'},el('span',{},el('span',{class:'console-lights'},el('i'),el('i'),el('i')),'Activity log'),el('span',{},'LIVE OUTPUT')),el('pre',{class:'console-content',id:'console-log',tabIndex:0},logs.length?displayText(logs.join('\n'))+'\n':'Your wallet server activity will appear here.\n'));}
+function consoleView(){return el('section',{class:'console-card','aria-label':'Wallaby Dashboard activity log'},el('div',{class:'console-title'},el('span',{},el('span',{class:'console-lights'},el('i'),el('i'),el('i')),'Activity log'),el('span',{},'LIVE OUTPUT')),el('pre',{class:'console-content',id:'console-log',tabIndex:0},logs.length?displayText(logs.join('\n'))+'\n':'Your wallet server activity will appear here.\n'));}
 const stageOrder=['loading','identity','tracing','calculating','reporting','balances','watching','explorer'];
 function activityView(){const bitaroo=bitarooCurrent()?.activity;if(bitaroo?.active&&!jobActive())return el('section',{},hero('BITAROO','Updating Bitaroo records in the background.',bitaroo.phase),el('section',{class:'console-card'},el('div',{class:'console-title'},'Bitaroo sync · live activity'),el('pre',{class:'console-content',id:'console-log',tabIndex:0},bitaroo.lines.join('\n'))));if(discoveryActivity.active&&!jobActive()&&!feeActivity.active)return el('section',{},hero('WALLET DISCOVERY','Checking node wallets in the background.',discoveryActivity.phase),el('section',{class:'console-card'},el('pre',{class:'console-content',id:'console-log',tabIndex:0},discoveryActivity.lines.join(''))));if(feeActivity.active&&!jobActive())return el('section',{},hero('MEMPOOL','Collecting node fee information.',feeActivity.phase),el('section',{class:'console-card'},el('div',{class:'console-title'},'Mempool · live diagnostics'),el('pre',{class:'console-content',id:'console-log',tabIndex:0},feeActivity.lines.join(''))));if(status==='idle'&&activityStarted)return el('section',{},hero('DASHBOARD ACTIVITY','Terminal Activity','Activity from wallet server tools and report processing appears below.'),consoleView());if(jobMode!=='cgt')return auxiliaryActivityView();const stale=status==='complete'&&!report,complete=status==='complete'&&!!report,failure=['error','cancelled'].includes(status)||stale,waiting=status==='waiting';const title=stale?'Your report needs rebuilding.':complete?'Your financial year is ready.':waiting?'Your input is needed.':failure?'The calculation has stopped.':status==='uploading'?'Reading your selected records.':status==='idle'?'Start with your records.':'Following your Bitcoin’s history.';
 const labels={loading:'Reading your statements and wallet records',identity:'Identifying wallets and exchanges',tracing:'Tracing ownership and transaction history',calculating:'Calculating your financial year',reporting:'Building your interactive report',balances:'Valuing your latest supplied balances',watching:'Checking live watched addresses',explorer:'Corroborating historical transaction links'};
@@ -1142,20 +1319,24 @@ function walletBalanceCardName(wallet){
 }
 function activeWalletCard(wallet){
 const title=walletBalanceCardName(wallet);
-const card=el('article',{tabIndex:0,class:'balance-card '+wallet.state,'data-descriptor-id':wallet.descriptor_id||'','aria-label':title+' · '+(wallet.value_aud!==null?walletCardCash(wallet.value_aud):'Valuation unavailable')},resourceIcons({multisig:wallet.multisig,has_vault:wallet.has_vault,watch_only:wallet.watch_only,disc_only:wallet.disc_only,has_disc:wallet.has_disc,smsf:wallet.smsf,extinct:wallet.extinct,kind:wallet.kind==='exchange'?'exchange':'descriptor'}),el('span',{class:'balance-btc'},wallet.btc!==null&&wallet.btc!==undefined?btc(wallet.btc):'Bitcoin balance unavailable'),el('strong',{},title),el('span',{class:'balance-aud'},wallet.value_aud!==null?walletCardCash(wallet.value_aud):'Value unavailable'),el('span',{class:'balance-state'},wallet.state==='unavailable'?'Profit/loss unavailable':wallet.state==='neutral'?'No unrealised gain or loss':wallet.state==='profit'?'Unrealised profit':'Unrealised loss'));
+const exchange=['exchange','bitaroo'].includes(wallet.kind);
+const card=el('article',{tabIndex:0,class:'balance-card '+wallet.state+(exchange?' exchange-balance-card':''),'data-descriptor-id':wallet.descriptor_id||'','aria-label':title+' · '+(wallet.value_aud!==null?walletCardCash(wallet.value_aud):'Valuation unavailable')},resourceIcons({multisig:wallet.multisig,has_vault:wallet.has_vault,watch_only:wallet.watch_only,disc_only:wallet.disc_only,has_disc:wallet.has_disc,smsf:wallet.smsf,extinct:wallet.extinct,kind:wallet.kind==='exchange'?'exchange':'descriptor'}),el('span',{class:'balance-btc'},wallet.btc!==null&&wallet.btc!==undefined?btc(wallet.btc):'Bitcoin balance unavailable'),el('strong',{},title),el('span',{class:'balance-aud'},wallet.value_aud!==null?walletCardCash(wallet.value_aud):'Value unavailable'),el('span',{class:'balance-state'},wallet.state==='unavailable'?'Profit/loss unavailable':wallet.state==='neutral'?'No unrealised gain or loss':wallet.state==='profit'?'Unrealised profit':'Unrealised loss'));
+if(exchange)card.addEventListener('pointerleave',()=>{
+ if(card.contains(document.activeElement))document.activeElement.blur();
+});
 const details={balance_summary:true,multisig:wallet.multisig||[],signers:wallet.signers||[],gain_aud:wallet.unrealised_gain_aud,Owner:wallet.owner_name||'Unknown',SMSF:wallet.smsf?'Yes':'No',purchase_aud:wallet.cost_basis_aud,average_purchase_aud:window.WallabyBuilderValues.averageCostAud(wallet.cost_basis_aud,wallet.btc),balance_btc:wallet.btc,Sources:wallet.balance_sources||[],balance_evidence_note:wallet.balance_evidence_note||'',retirement_wallet:wallet};
-if(!window.WallabyDesktop){const show=pin=>showTip(title,'',{...details,multisig:wallet.multisig||[],signers:wallet.signers||[]},card,pin);card.addEventListener('pointermove',e=>{if(!tipPinned&&!e.target.closest('[data-resource-icon]')&&!e.target.closest('.desktop-card-actions'))show(false);});card.addEventListener('pointerenter',()=>{if(!tipPinned)show(false);});card.addEventListener('pointerleave',delayHideTip);card.addEventListener('focus',()=>{if(!tipPinned)show(false);});card.addEventListener('blur',delayHideTip);}card.addEventListener('click',e=>{if(!e.target.closest('.desktop-card-actions')&&!['exchange','bitaroo'].includes(wallet.kind))openWalletHistory(wallet,card);});card.addEventListener('keydown',e=>{if(e.target===card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openWalletHistory(wallet,card);}});if(window.WallabyDesktop)card.append(WallabyDesktop.cardActions(wallet,family));return card;}
+if(!window.WallabyDesktop){const show=pin=>showTip(title,'',{...details,multisig:wallet.multisig||[],signers:wallet.signers||[]},card,pin);card.addEventListener('pointermove',e=>{if(!tipPinned&&!e.target.closest('[data-resource-icon]')&&!e.target.closest('.desktop-card-actions'))show(false);});card.addEventListener('pointerenter',()=>{if(!tipPinned)show(false);});card.addEventListener('pointerleave',delayHideTip);card.addEventListener('focus',()=>{if(!tipPinned)show(false);});card.addEventListener('blur',delayHideTip);}card.addEventListener('click',e=>{if(!e.target.closest('.desktop-card-actions')&&!exchange)openWalletHistory(wallet,card);});card.addEventListener('keydown',e=>{if(!exchange&&e.target===card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openWalletHistory(wallet,card);}});if(window.WallabyDesktop)card.append(WallabyDesktop.cardActions(wallet,family));return card;}
 function retirementReason(wallet){
  if(wallet.extinct)return 'Extinct wallets cannot be made extinct again.';
  if(wallet.kind==='exchange'||wallet.kind==='bitaroo')return 'Exchanges cannot be made extinct.';
- if(offline)return 'Open the live Wallet Server to request retirement.';
+ if(offline)return 'Open the live Wallaby Dashboard to request retirement.';
  if(wallet.owner_name!==family.user?.name)return 'Only the wallet owner can request retirement.';
  if(wallet.btc===null||wallet.btc===undefined||!Number.isFinite(Number(wallet.btc)))return 'Wallet balance is unavailable. Verify Balances before retirement.';
  if(Number(wallet.btc)!==0)return 'Only zero-balance wallets can become extinct. This wallet still contains Bitcoin.';
  if(!wallet.descriptor_id)return 'Retirement requires a current node descriptor wallet.';
  return '';
 }
-function restorationControl(wallet){const wrap=el('div',{class:'wallet-retirement'}),restore=button('Restore Wallet','small primary',()=>{const dialog=el('dialog',{class:'wallaby-dialog'},el('h2',{},'Restore this wallet?'),el('p',{},'Wallet Server will return this wallet to Active Wallets immediately. Agent restoration requires locally approved direct SSH from an Agent holding the original active wallet. Public Extinct history cannot recreate private keys. A warning stays visible until an active private-key copy is detected.'));const close=()=>{dialog.close();dialog.remove();};dialog.append(button('Cancel','outline',close),button('Restore Wallet','primary',async()=>{try{await post('/api/wallets/restore',{request_hash:wallet.retirement_hash,confirmed:true,...(wallet.restore_node_id?{node_id:wallet.restore_node_id}:{})});close();walletFilter.active=true;await loadFamily();renderLive();await pollNotices();}catch(e){toast(e.message);}}));document.body.append(dialog);dialog.showModal();},'refresh');restore.disabled=!wallet.retirement_hash||wallet.owner_id!==family.user?.id;restore.title=restore.disabled?'The original active wallet policy and its owner must be available in this Wallet Server profile.':'Return to Active Wallets and request direct SSH restoration';wrap.append(restore);return wrap;}
+function restorationControl(wallet){const wrap=el('div',{class:'wallet-retirement'}),restore=button('Restore Wallet','small primary',()=>{const dialog=el('dialog',{class:'wallaby-dialog'},el('h2',{},'Restore this wallet?'),el('p',{},'Wallaby Dashboard will return this wallet to Active Wallets immediately. Agent restoration requires locally approved direct SSH from an Agent holding the original active wallet. Public Extinct history cannot recreate private keys. A warning stays visible until an active private-key copy is detected.'));const close=()=>{dialog.close();dialog.remove();};dialog.append(button('Cancel','outline',close),button('Restore Wallet','primary',async()=>{try{await post('/api/wallets/restore',{request_hash:wallet.retirement_hash,confirmed:true,...(wallet.restore_node_id?{node_id:wallet.restore_node_id}:{})});close();walletFilter.active=true;await loadFamily();renderLive();await pollNotices();}catch(e){toast(e.message);}}));document.body.append(dialog);dialog.showModal();},'refresh');restore.disabled=!wallet.retirement_hash||wallet.owner_id!==family.user?.id;restore.title=restore.disabled?'The original active wallet policy and its owner must be available in this Wallaby Dashboard profile.':'Return to Active Wallets and request direct SSH restoration';wrap.append(restore);return wrap;}
 function retirementControl(wallet){
  if(wallet.extinct)return restorationControl(wallet);
  const reason=retirementReason(wallet);
@@ -1163,7 +1344,7 @@ function retirementControl(wallet){
   try{if(retirementReason(wallet)){toast(retirementReason(wallet));return;}const options=await (await api('/api/wallets/retirement-options')).json(),entry=(family.ownership||[]).find(r=>r.kind==='descriptor'&&r.source===wallet.descriptor_id),nodes=options[entry?.id]||[];
    if(!entry){toast('This card has no current descriptor ownership assignment. Refresh Ownership and Verify Balances.');return;}
    if(!nodes.length){const info=await(await api('/api/wallets/retirement-readiness?wallet_id='+encodeURIComponent(entry.id))).json();const dialog=el('dialog',{class:'wallaby-dialog retirement-readiness'},el('h2',{},'Retirement Agent readiness'),...info.nodes.map(n=>el('section',{},el('h3',{},n.hostname+(n.agent_version?' · Agent '+n.agent_version:'')),...(n.reasons.length?n.reasons:['Ready']).map(t=>el('p',{},t)))),!info.nodes.length?note('No remembered nodes. Connect an Agent first.'):null);const close=()=>{dialog.close();dialog.remove();};dialog.append(button('Refresh Agent wallets','outline',async()=>{await post('/api/nodes/inventory-refresh',{});close();toast('Agent wallet discovery requested. Retry after it completes.');}),button('Close','outline',close));document.body.append(dialog);dialog.showModal();return;}
-   const dialog=el('dialog',{class:'retirement-dialog'},el('h2',{},'Make wallet extinct'),note('The Agent will verify that the wallet is empty and reconstruct its labelled historical addresses. First, Agents with an existing Extinct wallet receive a preservation request. Wallet Server verifies at least one completed archive before requesting deletion on any holder. Every deletion requires local Agent approval. Cold laptops without an Extinct wallet receive deletion only. Offline holders stay pending. Physical archive handling remains on the Agent.'));
+   const dialog=el('dialog',{class:'retirement-dialog'},el('h2',{},'Make wallet extinct'),note('The Agent will verify that the wallet is empty and reconstruct its labelled historical addresses. First, Agents with an existing Extinct wallet receive a preservation request. Wallaby Dashboard verifies at least one completed archive before requesting deletion on any holder. Every deletion requires local Agent approval. Cold laptops without an Extinct wallet receive deletion only. Offline holders stay pending. Physical archive handling remains on the Agent.'));
    const select=el('p',{class:'subtle'},'Requests go to every known holder. Ready now: '+nodes.map(n=>n.hostname).join(', '));
    const close=()=>{dialog.close();dialog.remove();};dialog.append(select,button('Cancel','outline',close),button('Request local review','primary',async()=>{try{await post('/api/wallets/retire',{wallet_id:entry.id,node_id:nodes[0].id,confirmed:true});close();await loadFamily();renderLive();toast('Preservation requested on existing Extinct wallets. No deletion is requested until archived history is verified.');}catch(e){toast(e.message);}}));document.body.append(dialog);dialog.showModal();
   }catch(e){toast(e.message);}
@@ -1174,10 +1355,10 @@ async function pollRetirements(){if(offline||route()!=='balances'||!family.user|
 setInterval(pollRetirements,3000);
 function cancelRetirement(row){if(row.can_restore)return restorationControl({extinct:true,retirement_hash:row.request_hash,owner_id:family.user.id,restore_node_id:row.restore_node_id}).querySelector('button').click();const feedback=el('p',{role:'alert'}),dialog=el('dialog',{class:'wallaby-dialog'},el('h2',{},'Cancel this extinction process?'),el('p',{},'Unsent requests will stop. Requests already delivered need local Agent cancellation or denial; deletion that has already completed cannot be undone.'),feedback),close=()=>{dialog.close();dialog.remove();};dialog.append(button('No','outline',close),button('Yes, request cancellation','danger',async()=>{try{await post('/api/wallets/retirement-cancel',{request_hash:row.request_hash,confirmed:true});close();await pollRetirements();}catch(e){feedback.textContent=e.message;}}));document.body.append(dialog);dialog.showModal();}
 
-function archiveNoticeRows(){return (noticeData.notifications||[]).filter(n=>['archive_outcome','bitaroo_warning'].includes(n.kind)).map(n=>el('article',{class:'card notification-card notification-warning '+(n.severity==='green'?'notification-success':n.severity==='red'?'overdue':''),'data-notice-id':n.id},n.kind==='bitaroo_warning'?button(humanDate(n.created_utc).replace(/z$/,' UTC')+' - '+n.text,'notification-open',()=>go('ownership'),'bell'):el('p',{},humanDate(n.created_utc).replace(/z$/,' UTC')+' - '+n.text)));}
+function archiveNoticeRows(includeArchive=true){return (noticeData.notifications||[]).filter(n=>n.kind==='bitaroo_warning'||includeArchive&&n.kind==='archive_outcome').map(n=>el('article',{class:'card notification-card notification-warning '+(n.severity==='green'?'notification-success':n.severity==='red'?'overdue':''),'data-notice-id':n.id},n.kind==='bitaroo_warning'?button(humanDate(n.created_utc).replace(/z$/,' UTC')+' - '+n.text,'notification-open',()=>go('ownership'),'bell'):el('p',{},humanDate(n.created_utc).replace(/z$/,' UTC')+' - '+n.text)));}
 
-function walletArchiveNotices(){return el('section',{id:'wallet-archive-notices','aria-label':'Wallet notices'},...archiveNoticeRows());}
-function refreshArchiveNotices(){const area=document.getElementById('wallet-archive-notices');if(area)area.replaceChildren(...archiveNoticeRows());}
+function walletArchiveNotices(includeArchive=true){return el('section',{id:'wallet-archive-notices','aria-label':'Wallet notices'},...archiveNoticeRows(includeArchive));}
+function refreshArchiveNotices(){const area=document.getElementById('wallet-archive-notices');if(area)area.replaceChildren(...archiveNoticeRows(route()!=='vaults'));}
 function balancesView(){
  const balanceReport=offline?(report?.balance_report||report):family.balance_report;
  if(!balanceReport?.balances)return offline?emptyView():!family.ownership_assignment_required?el('section',{},hero('YOUR BITCOIN, AT A GLANCE','Wallets','Current holdings and the history of your extinct wallets.'),walletArchiveNotices(),note('No saved wallet balances are available yet.')):el('section',{},walletArchiveNotices(),ownershipNeededView());

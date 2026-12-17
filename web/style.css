@@ -211,21 +211,75 @@ dialog video{display:block;width:min(720px,75vw);max-height:60vh;background:#102
 
 .desktop-embedded>aside,.desktop-embedded #protected-processing{display:none!important}.desktop-embedded>main{margin:0!important;width:100%;max-width:none}.desktop-embedded .sidebar-count{font-size:0}.desktop-embedded .sidebar-count:not(:empty){width:7px;height:7px;background:#bc3333;border-radius:50%}
 
-.desktop-embedded>main{padding:0!important}.desktop-embedded>main>header{display:none!important}
+.desktop-embedded>main{display:flow-root;padding:0!important;background:#f6f7f2}
+.desktop-embedded>main>header,.desktop-embedded>main>footer,
+.desktop-embedded :is(#page-authorise .authorise-heading > div,#page-burn,#page-message,#page-synchronisation)>:is(h2,.eyebrow){display:none}
+html:has(body.desktop-embedded){background:#f6f7f2;overflow-y:hidden}
+.desktop-embedded #page-message>.server-card{padding:0;border:0;background:transparent;box-shadow:none}
+.desktop-embedded #page-message>.server-card>button{margin-bottom:14px}
+/* Dialogs remain modal inside the protected document and stay in the visible part of the page. */
+.desktop-embedded dialog:modal{
+ position:fixed;
+ left:0;
+ right:0;
+ margin:0 auto;
+ top:calc(var(--desktop-visible-top,0px) + var(--desktop-visible-height,100dvh) / 2);
+ transform:translateY(-50%);
+ max-height:calc(var(--desktop-visible-height,100dvh) - 32px);
+ overscroll-behavior:contain;
+}
 .desktop-history-only #page-synchronisation> :not(#transfer-content){display:none}
 .desktop-history-only footer{display:none}
 
 .desktop-approval-cards .authorise-workbench{display:block}
+.desktop-approval-cards .authorise-queue{padding:0;border:0;background:transparent}
+.desktop-approval-cards .authorise-queue>input,
+.desktop-approval-cards .authorise-queue>select{max-width:280px}
+.desktop-approval-cards .authorise-queue #approval-list{max-height:none;overflow:visible}
 .desktop-approval-cards .authorise-review-pane{padding:0;border:0;background:transparent}
 .desktop-approval-cards .authorise-review-pane>.authorise-panel-title{display:none}
 .desktop-approval-cards .authorise-review-pane:not(:has(#transaction-deliveries>*)){display:none}
-.desktop-approval-cards #approval-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;margin:18px 0}
-.desktop-request-card{display:grid;gap:8px;text-align:left;align-content:start;padding:16px;min-height:116px;border:1px solid;border-radius:12px;font:inherit;overflow-wrap:anywhere}
+.desktop-approval-cards #approval-list{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0}
+.desktop-request-card{display:grid;flex:0 1 260px;min-width:0;max-width:100%;white-space:normal;gap:8px;text-align:left;align-content:start;padding:16px;min-height:116px;border:1px solid;border-radius:12px;font:inherit;overflow-wrap:anywhere}
+@media(max-width:560px){
+ .desktop-approval-cards #approval-list{flex-direction:column;align-items:flex-start}
+ .desktop-request-card{flex:none;width:min(100%,260px)}
+}
+.desktop-request-card span{margin:0}
 .desktop-request-card small{font-size:.82em}
 .desktop-request-card.request-awaiting{background:#fbe6e3;border-color:#d49891;color:#79342c;cursor:pointer}
 .desktop-request-card.request-awaiting:hover,.desktop-request-card.request-awaiting:focus-visible{background:#f6d7d2}
 .desktop-request-card.request-complete{background:#e5f2e5;border-color:#9abfa2;color:#244d35}
 #desktop-approval-modal{width:min(820px,calc(100% - 40px));max-height:calc(100% - 36px);overflow:auto;padding:18px;border:1px solid #adc4b5;border-radius:16px;background:#f7faf6;color:#22382c;box-shadow:0 16px 52px #131d1770}
-#desktop-approval-modal::backdrop{background:#12261d75}
+.desktop-embedded #desktop-approval-modal:modal{
+ position:absolute;
+ width:calc(100% - 32px);
+ max-width:1140px;
+ max-height:none;
+ overflow:visible;
+ transform:none;
+}
+#desktop-approval-modal .transaction-review-time{position:static}
+.review-payment-flow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:center;gap:0}
+.review-payment-flow .wallet-card{min-width:0;width:100%;overflow-wrap:anywhere}
+.review-payment-flow .tx-inputs{display:grid;gap:12px;margin:0;padding-right:18px;position:relative}
+.review-payment-flow .tx-inputs::after{content:'';position:absolute;width:18px;right:0;top:50%;border-top:2px solid #52785e}
+.review-payment-flow .tx-edge{display:grid;grid-template-columns:minmax(56px,.72fr) minmax(0,1.3fr);gap:0;align-items:center}
+.review-payment-flow .tx-edge{position:relative;margin:0;padding:6px 0}
+.review-payment-flow .tx-edge::before{content:'';position:absolute;left:0;top:0;bottom:0;border-left:2px solid #52785e}
+.review-payment-flow .tx-edge:first-child::before{top:50%}
+.review-payment-flow .tx-edge:last-child::before{bottom:50%}
+.review-payment-flow .edge-amount{position:relative;display:grid;place-items:center;min-width:0;padding:0 8px 15px;text-align:center;overflow-wrap:anywhere}
+.review-payment-flow .edge-amount::before{content:'';position:absolute;left:0;right:3px;bottom:6px;border-top:2px solid #52785e}
+.review-payment-flow .edge-amount::after{content:'';position:absolute;right:0;bottom:2px;border-block:5px solid transparent;border-left:8px solid #52785e}
+@media(max-width:520px){
+ #desktop-approval-modal .tx-diagram{padding:10px}
+ .review-payment-flow{grid-template-columns:minmax(0,.75fr) minmax(0,1.45fr)}
+ .review-payment-flow .wallet-card{padding:8px}
+ .review-payment-flow .tx-inputs{padding-right:8px}
+ .review-payment-flow .tx-inputs::after{width:8px}
+ .review-payment-flow .edge-amount{font-size:11px;padding-inline:2px}
+}
+#desktop-approval-modal::backdrop{background:transparent}
 #desktop-approval-modal h3:focus{outline:none}
 #desktop-approval-modal .approval-item{margin:10px 0 0}

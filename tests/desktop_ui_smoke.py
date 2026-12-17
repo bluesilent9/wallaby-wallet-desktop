@@ -8,13 +8,14 @@ from zoneinfo import ZoneInfo
 ROOT=Path(os.environ.get('WALLABY_TEST_INSTALLED_ROOT',Path(__file__).resolve().parents[1]))
 SAVES=[]
 BITAROO_CALLS=[]
+BITAROO_KEYS={}
 BITAROO_ROWS={
  'personal':{'status':'red','message':'Add a read-only Bitaroo API key.', 'configured':False,'ready':True,'enabled':True},
  'smsf':{'status':'disabled','message':'Not applicable', 'configured':False,'ready':False,'enabled':False},
 }
 BITAROO_ACTIVITY={'active':False,'phase':'','lines':[]}
 def bitaroo_snapshot():
- return {'accounts':BITAROO_ROWS,'activity':BITAROO_ACTIVITY}
+ return {'accounts':BITAROO_ROWS,'activity':BITAROO_ACTIVITY,'key_controls_version':1}
 
 SIGN_ATTEMPTS=[]
 GENERATIONS=[]
@@ -27,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
  def log_message(self,*args):pass
  def do_GET(self):
   path=urlsplit(self.path).path
-  if path=='/desktop/api/state':data={**MODE,'logged_in':MODE.get('signed_in',False),'core_starting':MODE.get('core_starting',False),'scope':('a'*64+'/'+USER['id']) if MODE.get('signed_in') else None,'server_release':{'major':'1','build':'48'} if MODE['server'] else None,'chain':{'blocks':MODE.get('blocks',99 if MODE.get('catching_up') else 95),'headers':100,'remaining':100-MODE.get('blocks',99 if MODE.get('catching_up') else 95),'updating':MODE.get('updating',False),'catching_up':MODE.get('catching_up',False),'pruned':True,'pruneheight':123,'prune_target_size':734003200},'settings':{'core_enabled':MODE.get('core_desired',MODE['core']),'server_enabled':MODE.get('server_desired',MODE['server']),'config':{'hostname':'wallet.example','ssh_user':'tester','ssh_port':22,'rpc_port':8332,'enabled':{'node':False,'dashboard':False}},'core_settings':{'executable':'/usr/bin/bitcoind','datadir':'/tmp/test-data'},'core_service':{'active':MODE.get('core_running',MODE['core']),'state':'active' if MODE.get('core_running',MODE['core']) else 'inactive'}}}
+  if path=='/desktop/api/state':data={**MODE,'logged_in':MODE.get('signed_in',False),'core_starting':MODE.get('core_starting',False),'scope':('a'*64+'/'+USER['id']) if MODE.get('signed_in') else None,'server_release':{'major':'1','build':None if MODE.get('stable_version') else '48'} if MODE['server'] else None,'chain':{'blocks':MODE.get('blocks',99 if MODE.get('catching_up') else 95),'headers':100,'remaining':100-MODE.get('blocks',99 if MODE.get('catching_up') else 95),'updating':MODE.get('updating',False),'catching_up':MODE.get('catching_up',False),'pruned':True,'pruneheight':123,'prune_target_size':734003200},'settings':{'core_enabled':MODE.get('core_desired',MODE['core']),'server_enabled':MODE.get('server_desired',MODE['server']),'config':{'hostname':'wallet.example','ssh_user':'tester','ssh_port':22,'rpc_port':8332,'enabled':{'node':False,'dashboard':False}},'core_settings':{'executable':'/usr/bin/bitcoind','datadir':'/tmp/test-data'},'core_service':{'active':MODE.get('core_running',MODE['core']),'state':'active' if MODE.get('core_running',MODE['core']) else 'inactive'}}}
   elif path=='/desktop/api/bitaroo.sync':data=bitaroo_snapshot()
   elif path=='/desktop/api/credentials':data={'user_id':None}
   elif path=='/desktop/api/report':
@@ -74,10 +75,12 @@ class Handler(BaseHTTPRequestHandler):
    file=ROOT/('web' if path=='/agent' or not path.startswith('/assets/') and path!='/' else 'wallet')/('index.html' if path in ('/','/agent') else path.lstrip('/'))
    if not file.is_file():self.send_error(404);return
    raw=file.read_bytes();self.send_response(200);self.send_header('Content-Type','text/javascript' if file.suffix=='.js' else 'text/css' if file.suffix=='.css' else 'image/svg+xml' if file.suffix=='.svg' else 'image/webp' if file.suffix=='.webp' else 'text/html');self.send_header('Content-Length',str(len(raw)));self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");self.end_headers();self.wfile.write(raw);return
+  if path=='/api/state' and MODE.get('layout_fixture'):
+   data['workspace']['pending']=[{'id':f'layout-{i}', 'kind':'sign_psbt_partial','wallet_name':'WideName'*20,'state':'pending'} for i in range(30)]
   self.json(data)
  def do_POST(self):
   length=int(self.headers.get('Content-Length','0'));body=json.loads(self.rfile.read(length) or b'{}')
-  if self.path=='/api/authorise/review' and MODE.get('sign_fixture') and body=={'id':MODE.get('sign_fixture_id','fixture-sign')}:
+  if self.path=='/api/authorise/review' and MODE.get('sign_fixture') and (body=={'id':MODE.get('sign_fixture_id','fixture-sign')} or MODE.get('layout_fixture')):
    return self.json({'kind':'sign_psbt_partial','id':body['id'],'desktop_verified':True,
     'wallet_projection':{'Fixture wallet':{'current_sats':'124516685','projected_sats':'120309790'}},
     'review_seconds_remaining':600,'review':{'wallet':'Fixture wallet','locktime':0,
@@ -98,10 +101,18 @@ class Handler(BaseHTTPRequestHandler):
    assert self.headers['X-Session-Token']=='fixture-token'
    BITAROO_CALLS.append(body)
    row=BITAROO_ROWS[body['kind']]
+   if body.get('reveal_key'):
+    return self.json({'api_key':BITAROO_KEYS.get(body['kind'])})
    if 'enabled' in body:
     row['enabled']=body['enabled'];row['status']='red' if row['enabled'] else 'disabled'
-   if 'api_key' in body or 'files' in body:
-    row.update(status='green',configured=True,ready=True,message='Read-only Bitaroo sync is up to date.')
+   if 'api_key' in body:
+    if body['api_key']:
+     BITAROO_KEYS[body['kind']]=body['api_key']
+     row.update(status='green',configured=True,verified=True,key_health='working',ready=True,message='')
+    else:
+     BITAROO_KEYS.pop(body['kind'],None)
+     row.update(status='red',configured=False,verified=False,key_health='missing',message='Add an API key.')
+   if 'files' in body:
     BITAROO_ACTIVITY.update(active=True,phase='Checking Bitaroo history',lines=['Checking Bitaroo history'])
    return self.json(bitaroo_snapshot())
   if self.path=='/desktop/api/core.settings':SAVES.append(body);return self.json({})
@@ -136,6 +147,7 @@ def main():
   request.cancel()
  page.profile().downloadRequested.connect(download)
  authorise_only='--authorise-only' in sys.argv
+ layout_only='--layout-only' in sys.argv
  results={};output=Path(sys.argv[1]);output.mkdir(parents=True,exist_ok=True)
  # Run the packaged desktop entry point with the system manager and protected
  # worker replaced by fixture boundaries. The worker's UI request opens Qt.
@@ -326,7 +338,7 @@ def main():
      noSigningReference:!review.textContent.toLowerCase().includes('reference'),
      noMobileVerification:![...review.querySelectorAll('button')].some(b=>b.textContent.includes('Verify with paired')),
      noClose:document.body.classList.contains('protected-approval-open')&&d.querySelector('#desktop-approval-modal').open&&![...d.querySelectorAll('#desktop-approval-modal button')].some(b=>b.textContent==='Close')};
-    [...d.querySelectorAll('#approval-review button')].find(b=>b.textContent==='Sign and return to Wallet Server').click();})()""",
+    [...d.querySelectorAll('#approval-review button')].find(b=>b.textContent==='Sign and return to Wallaby Dashboard').click();})()""",
     lambda _:QTimer.singleShot(450,interrupted_signer))
  def interrupted_signer():
   MODE.update(core=False,core_error='Fixture RPC interrupted',approval_status_pending=True)
@@ -337,7 +349,7 @@ def main():
     timer:!!r.querySelector('.transaction-countdown:not(.review-expired)'),
     projectedBalance:r.querySelector('.wallet-card.outgoing p').textContent==='₿1.20|309,790' && r.querySelector('.wallet-card.outgoing small').textContent==='Current ₿1.24|516,685',
     error:r.textContent.includes('Fixture temporary approval failure.'),
-    disabled:[...r.querySelectorAll('button')].find(b=>b.textContent==='Sign and return to Wallet Server')?.disabled,
+    disabled:[...r.querySelectorAll('button')].find(b=>b.textContent==='Sign and return to Wallaby Dashboard')?.disabled,
     requiresReview:[...r.querySelectorAll('button')].some(b=>b.textContent==='Review again'&&!b.hidden),
     ...f.contentWindow.fixtureSignOptions});})()""",resume_smoke)
  def resume_smoke(value):
@@ -351,7 +363,7 @@ def main():
    d.querySelector('.request-awaiting').click();
    return failedStillRed&&covered;})()""",lambda value:(results.update(authorise_failure_and_click_away=value),QTimer.singleShot(400,timeout_signer)))
  def timeout_signer():
-  sign="""[...document.querySelector('iframe').contentDocument.querySelectorAll('#approval-review button')].find(b=>b.textContent==='Sign and return to Wallet Server').click()"""
+  sign="""[...document.querySelector('iframe').contentDocument.querySelectorAll('#approval-review button')].find(b=>b.textContent==='Sign and return to Wallaby Dashboard').click()"""
   js(sign,lambda _:QTimer.singleShot(450,lambda:after_timeout(sign)))
  def after_timeout(sign):
   MODE['approval_outcome']='success'
@@ -630,6 +642,93 @@ def main():
   if authorise_only:assert results['authorise_signed_in_isolated'],results
   assert not ERRORS,ERRORS
 
+ def layout_start():
+  MODE.update(stable_version=True,core=True,core_desired=True,core_running=True,server=True,layout_fixture=True,sign_fixture=True)
+  js('WallabyDesktop.poll(true)',lambda _:QTimer.singleShot(600,lambda:layout_route('authorise',layout_wide)))
+ def layout_route(route,next_step):
+  js("location.hash='/"+route+"'",lambda _:QTimer.singleShot(1550,next_step))
+ layout_probe="""(()=>{
+  const f=document.querySelector('iframe'), d=f.contentDocument, w=f.contentWindow;
+  const version=document.querySelector('#server-version').textContent;
+  const active=d.querySelector('main > section[id^="page-"]:not([hidden])');
+  const r=f.getBoundingClientRect(), list=d.querySelector('#approval-list');
+  const cards=[...list.querySelectorAll('.request-awaiting')].map(x=>x.getBoundingClientRect());
+  const style=w.getComputedStyle(list);
+  return {heading:document.querySelector('#main h1').textContent,version,
+   childHeading:!!active.querySelector('h2')?.getClientRects().length,
+   vertical:d.documentElement.scrollHeight<=f.clientHeight+1,
+   dimensions:[d.documentElement.scrollHeight,f.clientHeight,d.querySelector('main').offsetHeight],
+   horizontal:d.documentElement.scrollWidth<=f.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth,
+   fullWidth:r.width===document.querySelector('#main .desktop-page').getBoundingClientRect().width,
+   outerScrollable:document.scrollingElement.scrollHeight>innerHeight,
+   capped:cards.every(c=>c.width<=260.5), count:cards.length,
+   perRow:cards.length?cards.filter(c=>Math.abs(c.top-cards[0].top)<1).length:0,
+   queueFlat:style.maxHeight==='none'&&style.overflowY==='visible',
+   unfiltered:!d.querySelector('#approval-search,#approval-filter'),
+   messageControls:!!d.querySelector('#message-review').getClientRects().length,
+   discControls:!![...d.querySelectorAll('#burn-content button')].find(b=>b.textContent==='Refresh archive drives')?.getClientRects().length,
+   syncContent:!!d.querySelector('#transfer-content').getClientRects().length};
+ })()"""
+ def layout_wide():
+  view.grab().save(str(output/'Authorise-wide.png'))
+  js(layout_probe,lambda value:(results.update(wide=value),layout_narrow()))
+ def layout_narrow():
+  view.resize(680,750)
+  QTimer.singleShot(450,check_narrow)
+ def check_narrow():
+  js(layout_probe,lambda value:(results.update(narrow=value),scroll_to_review()))
+ def scroll_to_review():
+  view.grab().save(str(output/'Authorise-narrow.png'))
+  js("""(()=>{const f=document.querySelector('iframe'),d=f.contentDocument;
+    const card=[...d.querySelectorAll('.request-awaiting')].at(-2);
+    card.scrollIntoView({block:'center'});
+    window.fixtureCard=card;
+    })()""",lambda _:QTimer.singleShot(250,open_scrolled_review))
+ def open_scrolled_review():
+  js("fixtureCard.click()",lambda _:QTimer.singleShot(500,check_scrolled_review))
+ def check_scrolled_review():
+  view.grab().save(str(output/'Authorise-scrolled-review.png'))
+  js("""(()=>{const f=document.querySelector('iframe'),w=f.contentWindow,d=f.contentDocument;
+    const dialog=d.querySelector('#desktop-approval-modal'),r=dialog.getBoundingClientRect();
+    const y=f.getBoundingClientRect().top;
+    const result={scrolled:window.scrollY>200, modal:dialog.matches(':modal'),
+     startsInView:r.top+y>=0&&r.top+y<innerHeight,
+     grows:r.height>innerHeight&&w.getComputedStyle(dialog).overflowY==='visible',
+     countdownScrolls:w.getComputedStyle(dialog.querySelector('.transaction-review-time')).position==='static',
+     diagram:[...dialog.querySelectorAll('.review-payment-flow .edge-amount')].map(x=>x.textContent.trim()),
+     focused:dialog.contains(d.activeElement),
+     backdrop:w.getComputedStyle(dialog,'::backdrop').backgroundColor,
+     sidebar:getComputedStyle(document.querySelector('.sidebar')).filter,
+     review:dialog.textContent.includes('Transaction review')};
+    dialog.dispatchEvent(new Event('cancel',{cancelable:true}));
+    result.dismissed=!dialog.open&&d.activeElement?.dataset.requestId===fixtureCard.dataset.requestId;
+    return result;})()""",lambda value:(results.update(scrolledReview=value),layout_route('burn',check_burn)))
+ def check_burn():
+  js(layout_probe,lambda value:(results.update(burn=value),layout_route('message',check_message)))
+ def check_message():
+  js(layout_probe,lambda value:(results.update(message=value),layout_route('synchronisation',check_sync)))
+ def check_sync():
+  js(layout_probe,lambda value:(results.update(sync=value),app.quit()))
+ if layout_only:
+  QTimer.singleShot(2500,layout_start)
+  QTimer.singleShot(35000,app.quit);app.exec();server.shutdown()
+  print(json.dumps(results,indent=2),flush=True)
+  for key,heading in [('wide','Authorise'),('narrow','Authorise'),('burn','Disc Operations'),
+                      ('message','Sign Message'),('sync','Synchronisation')]:
+   row=results[key]
+   assert row['heading']==heading and row['version']=='Dashboard: Version 1' and not row['childHeading'],row
+   assert row['fullWidth'] and row['vertical'] and row['horizontal'],row
+  for key in ('wide','narrow'):
+   row=results[key]
+   assert row['outerScrollable'] and row['capped'] and row['count']==30 and row['queueFlat'] and row['unfiltered'],row
+  assert results['wide']['perRow']>=2 and results['narrow']['perRow']==1,results
+  assert results['message']['messageControls'] and results['burn']['discControls'] and results['sync']['syncContent'],results
+  assert results['scrolledReview']==dict(scrolled=True,modal=True,startsInView=True,grows=True,countdownScrolls=True,
+       diagram=['11,000 sats','1,000 sats'],focused=True,
+       backdrop='rgba(0, 0, 0, 0)',sidebar='none',review=True,dismissed=True),results
+  assert not SIGN_ATTEMPTS and not ERRORS,(SIGN_ATTEMPTS,ERRORS)
+  return
+
  QTimer.singleShot(2500,enable_both if authorise_only else disconnected)
  QTimer.singleShot(135000,app.quit);app.exec();server.shutdown()
  verify_authorise()
@@ -685,7 +784,7 @@ def main():
   'mobileNavigation':False,'sidebar':'Clients'},results
  assert all(results[k] for k in ('clients_unchanged','clients_changed','clients_error_keeps_snapshot','clients_legacy')),results
  assert results['bitaroo_cards']=={'labels':['Bitaroo Personal','Bitaroo SMSF'],'cards':2,'personalRed':True,'smsfDisabled':True},results
- assert results['server_badge']=='Server: Version 1 Build 48' and results['log_buttons']==[['Download Client Logs',False],['Download Server Logs',False]] and results['only_log_buttons'],results
+ assert results['server_badge']=='Dashboard: Version 1 Build 48' and results['log_buttons']==[['Download Client Logs',False],['Download Server Logs',False]] and results['only_log_buttons'],results
  assert results['wallet_tooltips'] and results['wallet_password_incorrect']=='rgb(179, 36, 41)' and results['wallet_password_correct']=='rgb(37, 132, 78)',results
  assert results['mempool_loading_cards']==['LOADING']*6,results
  assert results['mempool_snapshot_states']=={'empty':3,'unavailable':6,'retained':'680000'},results

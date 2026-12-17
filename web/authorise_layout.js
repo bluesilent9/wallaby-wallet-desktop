@@ -1,5 +1,6 @@
 'use strict';
 window.visibleApprovals=function(rows){
+ if(embeddedDesktop)return rows;
  const group=$('#approval-filter').value||'all',query=($('#approval-search').value||'').trim().toLocaleLowerCase();
  const kinds={signing:['sign_psbt_partial','broadcast_transaction'],setup:['wallet_setup','wallet_setup_policy','builder_cancel'],archive:['archive_wallet','archive_cancel','destroy_disc']};
  return rows.filter(p=>{const matches=group==='all'||(group==='management'?!Object.values(kinds).flat().includes(p.kind):kinds[group]?.includes(p.kind));return matches&&(!query||(kindTitle(p.kind)+' '+(p.wallet_name||'')).toLocaleLowerCase().includes(query));});
@@ -10,7 +11,7 @@ window.updateAuthoriseLayout=function(w){
  $('#queue-count').textContent=String(w.pending.length);$('#authorise-setups').hidden=!setups;
  $('#denial-count').textContent=String((w.exclusions?.length||0)+(w.request_exclusions?.length||0)+(w.denied?.length||0)+(w.obsolete_sync_denials?.length||0));
 };
-for(const [id,event] of [['#approval-search','input'],['#approval-filter','change']])$(id).addEventListener(event,()=>{approvalSignature='';if(workspace)renderApprovals();});
+if(!embeddedDesktop)for(const [id,event] of [['#approval-search','input'],['#approval-filter','change']])$(id).addEventListener(event,()=>{approvalSignature='';if(workspace)renderApprovals();});
 
 if(embeddedDesktop){
  const panel=$('#approval-review');
@@ -20,6 +21,17 @@ if(embeddedDesktop){
  const modal=el('dialog',{id:'desktop-approval-modal','aria-labelledby':heading.id},heading,message,panel,extra);
  document.body.append(modal);
  document.body.classList.add('desktop-approval-cards');
+ for(const field of ['approval-search','approval-filter']){
+  document.querySelector('label[for='+field+']').remove();
+  document.getElementById(field).remove();
+ }
+ const main=document.querySelector('main');
+ let reviewTop=0;
+ const fitReview=new ResizeObserver(()=>requestAnimationFrame(()=>{
+  if(!modal.open)return;
+  const height=Math.ceil(reviewTop+modal.getBoundingClientRect().height+24)+'px';
+  if(main.style.minHeight!==height)main.style.minHeight=height;
+ }));
  const context=()=>parent.WallabyDesktop?.approvalCards(window);
  let currentScope, currentIdentity, shown, openedContext;
  window.syncDesktopApprovalScope=()=>{
@@ -39,6 +51,8 @@ if(embeddedDesktop){
   shown=null;
   openedContext=null;
   if(modal.open)modal.close();
+  fitReview.disconnect();
+  main.style.removeProperty('min-height');
   selectedApproval=null;
   reviewEpoch++;
   clearPolicyReviewTimer();
@@ -77,13 +91,16 @@ if(embeddedDesktop){
    openedContext=context();
    if(!openedContext)throw Error('The active Wallet session is changing. Try opening the review again.');
    shown=row.id;
-   heading.textContent=kindTitle(row.kind);
+   heading.textContent=row.kind==='sign_psbt_partial'?'Transaction Signing':kindTitle(row.kind);
    panel.replaceChildren(el('p',{role:'status'},'Checking request…'));
    details.querySelector('.actions>button')?.remove();
    extra.append(details);
+   reviewTop=(Number.parseFloat(document.documentElement.style.getPropertyValue('--desktop-visible-top'))||0)+18;
+   modal.style.top=reviewTop+'px';
    modal.showModal();
+   fitReview.observe(modal);
    openedContext.modal(true);
-   heading.focus();
+   heading.focus({preventScroll:true});
    if(['pending','staged','awaiting_backups'].includes(row.state)||row.kind==='wallet_rename')await reviewApproval(row.id);
    else panel.replaceChildren(el('p',{role:'status'},'Check the existing outcome before taking any further action.'));
   });

@@ -1,5 +1,5 @@
 """Per-user worker, private status files and rootless systemd control."""
-PROCESS_BUILD='2.0.0~dev144'
+PROCESS_BUILD='2.0.0~dev150'
 import copy, json, os, random, signal, subprocess, tempfile, threading, time, sys
 from pathlib import Path
 from configuration import Config,SERVICES,discover_cookie
@@ -167,7 +167,7 @@ def ensure_current_monitor():
 
 def monitor():
     retire_jellyfin()
-    (runtime_dir()/'monitor-build.json').write_text(json.dumps({'version':'2.0.0~dev144','pid':os.getpid()}))
+    (runtime_dir()/'monitor-build.json').write_text(json.dumps({'version':'2.0.0~dev150','pid':os.getpid()}))
     stop=threading.Event();signal.signal(signal.SIGTERM,lambda *_:stop.set());signal.signal(signal.SIGINT,lambda *_:stop.set())
     from node_lifecycle import Lifecycle
     from network_link_diagnostics import LinkDiagnostics

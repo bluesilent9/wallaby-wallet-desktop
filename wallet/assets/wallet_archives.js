@@ -2,7 +2,7 @@
 window.WallabyArchives=(()=>{
 const controls=new Set();
 function groups(sources){const agents=new Map();for(const s of sources||[]){if(!s.compatible)continue;let agent=agents.get(s.node_id);if(!agent){agent={node_id:s.node_id,hostname:s.hostname,sources:[]};agents.set(s.node_id,agent);}agent.sources.push(s);}return [...agents.values()].sort((a,b)=>a.hostname.localeCompare(b.hostname)||a.node_id.localeCompare(b.node_id));}
-function apply(record){const {wallet,request}=record,available=!wallet.extinct&&wallet.kind!=='exchange'&&!wallet.disc_only&&groups(wallet.archive_sources).length>0;request.disabled=record.busy||record.choosing||!available;request.title=available?'Request a locally approved disc archive':wallet.disc_only?'A disc-loaded account cannot be archived again from Wallet Server':'Connect an Agent holding this wallet’s private signing keys. Watch-only and extinct wallets cannot be archived.';}
+function apply(record){const {wallet,request}=record,available=!wallet.extinct&&wallet.kind!=='exchange'&&!wallet.disc_only&&groups(wallet.archive_sources).length>0;request.disabled=record.busy||record.choosing||!available;request.title=available?'Request a locally approved disc archive':wallet.disc_only?'A disc-loaded account cannot be archived again from Wallaby Dashboard':'Connect an Agent holding this wallet’s private signing keys. Watch-only and extinct wallets cannot be archived.';}
 function refresh(){for(const record of controls){if(record.request.isConnected===false){controls.delete(record);continue;}apply(record);}}
 function control(c){const {el,button,wallet,api,family,toast}=c;let record;
  const request=button('Archive this Wallet','small primary',async()=>{

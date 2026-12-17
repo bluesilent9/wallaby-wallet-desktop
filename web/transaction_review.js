@@ -33,8 +33,8 @@
  window.renderTransactionDeliveries=function(w){
   const root=document.querySelector('#transaction-deliveries');if(!root)return;
   root.replaceChildren(...(w.transaction_deliveries||[]).map(row=>{
-   const broadcast=row.kind==='broadcast_transaction',error=broadcast&&row.status==='error',heading=error?'Broadcast needs attention':broadcast?(row.state==='acknowledged'?'Wallet Server acknowledged broadcast':'Core confirmed broadcast · waiting for Wallet Server'):(row.state==='acknowledged'?'Wallet Server acknowledged signed transaction':'Signed · waiting for Wallet Server');
-   const message=error?row.message:broadcast?'The completed transaction was submitted or independently found on Core. Continue tracking its TXID on Wallet Server.':row.state==='acknowledged'?'Wallet Server acknowledged receipt of this signing result. Continue in Transaction Builder. No transaction was broadcast by signing.':'The signature result is queued in this protected workspace. Keep it open. The Agent retries delivery of this same result; do not sign again.';
+   const broadcast=row.kind==='broadcast_transaction',error=broadcast&&row.status==='error',heading=error?'Broadcast needs attention':broadcast?(row.state==='acknowledged'?'Wallaby Dashboard acknowledged broadcast':'Core confirmed broadcast · waiting for Wallaby Dashboard'):(row.state==='acknowledged'?'Wallaby Dashboard acknowledged signed transaction':'Signed · waiting for Wallaby Dashboard');
+   const message=error?row.message:broadcast?'The completed transaction was submitted or independently found on Core. Continue tracking its TXID on Wallaby Dashboard.':row.state==='acknowledged'?'Wallaby Dashboard acknowledged receipt of this signing result. Continue in Transaction Builder. No transaction was broadcast by signing.':'The signature result is queued in this protected workspace. Keep it open. The Agent retries delivery of this same result; do not sign again.';
    return el('section',{class:'proof transaction-delivery',role:'status'},el('h3',{},heading),el('strong',{},row.wallet),el('p',{},message),broadcast&&row.txid?el('code',{},row.txid):null,el('small',{},'Request '+row.id.slice(0,12)));
   }));
  };

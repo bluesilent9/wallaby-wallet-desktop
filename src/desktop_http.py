@@ -5,7 +5,7 @@ from urllib.parse import urlsplit,parse_qs
 from app import Handler
 from desktop_broker import call as broker
 from desktop_bitaroo_sync import PATH as BITAROO_SYNC_PATH, WIRE_LIMIT as BITAROO_LIMIT, request as bitaroo_sync_request
-from desktop_version import BUILD_LABEL, PACKAGE_VERSION, render_home
+from desktop_version import BUILD_LABEL, PACKAGE_VERSION, render_home, dashboard_release
 from desktop_transport import require_tunnel
 from desktop_device_guest import DeviceGuest, HEX as GUEST_TXID, LOGS as GUEST_LOGS, MEMPOOL as GUEST_MEMPOOL, PATH as GUEST_PATH, PUBLIC_MEMPOOL, ROUTES as GUEST_ROUTES, snapshot_result, track_result
 from desktop_vault import PATH as VAULT_PATH, MAX_WIRE, PREFIX as SYNC_ID, VaultConflict, VaultError, VaultSession
@@ -308,7 +308,7 @@ class DesktopState:
                 self.inventory_lock.release()
         threading.Thread(target=update,daemon=True,name='desktop-client-presence').start()
 
-    def remote(self,path,body=None,method='GET',content_type='application/json',token=None,*,guest_tunnel=None,guest_token=None):
+    def remote(self,path,body=None,method='GET',content_type='application/json',token=None,*,guest_tunnel=None,guest_token=None,profile_passphrase=None):
         if not path.startswith('/api/') or any(c in path for c in ('\r','\n','#','\\')):raise ValueError('Only Wallet Server data endpoints are accepted.')
         started=time.monotonic_ns()
         base=urlsplit(path).path
@@ -328,9 +328,13 @@ class DesktopState:
         vault_request=path==DRAFT_PATH or any(path==base or path.startswith(base+'/') for base in (VAULT_PATH,SALARY_PATH))
         preparation_request=any(path==base or path.startswith(base+'/') for base in (PREP_PATH,FLOW_PATH))
         limit=65536 if base in (BITAROO_SYNC_PATH,REMOTE_LOGS_PATH,*GUEST_ROUTES) else 2*1024*1024 if preparation_request or base==PREVIEW_PATH else MAX_WIRE if vault_request else LIMIT
-        timeout=CAPABILITIES_TIMEOUT if probe or base in (PREVIEW_PATH,CLIENT_PRESENCE_PATH,CLIENT_LIST_PATH,REMOTE_LOGS_PATH) else CANCEL_TIMEOUT if method=='POST' and base.startswith(FLOW_PATH+'/') and base.endswith(('/cancel','/cancel-unconfirmed','/cancel-group','/delete-pending')) else CAPABILITIES_TIMEOUT if method=='GET' and base.startswith(FLOW_PATH+'/') else 10 if base in GUEST_ROUTES else WORKFLOW_TIMEOUT if preparation_request else 12 if vault_request or base==BITAROO_SYNC_PATH else 45
+        timeout=CAPABILITIES_TIMEOUT if probe or base in (PREVIEW_PATH,CLIENT_PRESENCE_PATH,CLIENT_LIST_PATH,REMOTE_LOGS_PATH) else CANCEL_TIMEOUT if method=='POST' and base.startswith(FLOW_PATH+'/') and base.endswith(('/cancel','/cancel-unconfirmed','/cancel-group','/delete-pending')) else CAPABILITIES_TIMEOUT if method=='GET' and base.startswith(FLOW_PATH+'/') else 10 if base in GUEST_ROUTES else WORKFLOW_TIMEOUT if preparation_request else 60 if base==BITAROO_SYNC_PATH and method=='POST' else 12 if vault_request or base==BITAROO_SYNC_PATH else 45
         c=http.client.HTTPConnection('::1',DASHBOARD_PORT,timeout=timeout)
         headers={'Accept':'application/json','X-Wallaby-Request':'1','X-Wallaby-Application':'wallet-desktop','X-Wallaby-Application-Version':PACKAGE_VERSION,'Content-Type':content_type}
+        if profile_passphrase is not None:
+            if base not in ('/api/profile/save','/api/profile/load') or not re.fullmatch('[A-Za-z0-9_-]{1,1400}',profile_passphrase):
+                raise ValueError('Invalid profile backup passphrase.')
+            headers['X-Wallaby-Profile-Passphrase']=profile_passphrase
         if guest_token:headers['Authorization']='Bearer '+guest_token
         if token:headers['X-Session-Token']=token
         stage='request'
@@ -400,9 +404,7 @@ class DesktopState:
                         else:
                             self.touch_inventory((self.scope,token),remote_logs,tunnel)
                 if (probe or path=='/api/session') and isinstance(data,dict):
-                    version=data.get('server_version')
-                    match=re.fullmatch(r'([1-9][0-9]*)\.[0-9]+\.[0-9]+~dev([1-9][0-9]*)',version or '') if isinstance(version,str) and len(version)<=40 else None
-                    release={'major':match.group(1),'build':match.group(2)} if match and type(data.get('server_build')) is int and int(match.group(2))==data['server_build'] else None
+                    release=dashboard_release(data)
                     with self.lock:
                         if started>=self.connectivity_observation:
                             self.server_release=release
@@ -827,7 +829,12 @@ def handler(owner):
                 body=self.rfile.read(n)
             token=self.headers.get('X-Session-Token')
             authenticated=bool(desktop.user and token==desktop.token and desktop.scope)
-            if self.command=='POST' and not authenticated and base not in ('/api/session','/api/auth/info','/api/auth/start','/api/auth/finish','/api/logout'):raise ValueError('Log in first. Create initial accounts through the server web interface.')
+            # A signed-out Desktop may restore only through the exact bootstrap route.
+            # The Server independently requires an empty profile for unauthenticated restore.
+            bootstrap_restore=(self.command=='POST' and base=='/api/profile/load'
+                               and params=={'name':['profile.7z']} and bool(token)
+                               and token==desktop.token and not desktop.public_users)
+            if self.command=='POST' and not (authenticated or bootstrap_restore) and base not in ('/api/session','/api/auth/info','/api/auth/start','/api/auth/finish','/api/logout'):raise ValueError('Log in first. Create initial accounts through the server web interface.')
             if base=='/api/auth/start':
                 value=json.loads(body)
                 if value.get('mode')!='login' or set(value)!={'user_id','mode','request'}:raise ValueError('The desktop supports existing-account login only.')
@@ -845,7 +852,14 @@ def handler(owner):
             if base.startswith('/api/templates'):
                 return self.reply(404,{'error':'Unsupported desktop template operation.'})
             if base=='/api/logout':return self.reply(200,desktop.logout())
-            code,data=desktop.remote(path,body,self.command,self.headers.get('Content-Type','application/json'),token)
+            if base in ('/api/profile/save','/api/profile/load'):
+                passphrases=self.headers.get_all('X-Wallaby-Profile-Passphrase',[])
+                if len(passphrases)>1 or passphrases and not (authenticated or bootstrap_restore):
+                    return self.reply(403,{'error':'Sign in to use a profile backup passphrase.'})
+                code,data=desktop.remote(path,body,self.command,self.headers.get('Content-Type','application/json'),token,
+                                         profile_passphrase=passphrases[0] if passphrases else None)
+            else:
+                code,data=desktop.remote(path,body,self.command,self.headers.get('Content-Type','application/json'),token)
             if code==200 and base=='/api/report' and desktop.scope and isinstance(data,dict) and data.get('financial_year'):
                 broker('report.save',{'scope':desktop.scope,'value':data});desktop.report_revision+=1
             if isinstance(data,bytes):return self.reply(code,data,{'/api/profile/save':'application/x-7z-compressed','/api/transaction/psbt':'application/octet-stream','/api/logs':'text/plain'}[base])

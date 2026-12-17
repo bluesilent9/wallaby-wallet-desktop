@@ -191,7 +191,7 @@ function openStage(c,anchor,{planned,payload,onBack,resumeId,returnToEditor}={})
     :'Return to templates to review the payment again.'));
    if(reserved)content.append(action('Go to Pending Transaction Requests','outline',()=>document.querySelector('#desktop-pending-transactions')?.scrollIntoView({block:'center'})));
   }else if(review){
-   content.replaceChildren(el('p',{},'Check whether Wallet Server received the reviewed transaction.'),
+   content.replaceChildren(el('p',{},'Check whether Wallaby Dashboard received the reviewed transaction.'),
     action('Check preparation status','outline',async()=>take(await workflow('status',{id:review.id}))));
   }else{
    content.replaceChildren(el('p',{},payload?'Preparation could not start.':'The saved transaction could not be opened.'),
@@ -216,7 +216,7 @@ function openStage(c,anchor,{planned,payload,onBack,resumeId,returnToEditor}={})
 
  function cancelReview(){
   return el('div',{class:'notification-card notification-warning'},
-   el('p',{},'Cancel this unsigned transaction on Wallet Server? This releases its reserved inputs after the server confirms. The saved template stays available.'),
+   el('p',{},'Cancel this unsigned transaction on Wallaby Dashboard? This releases its reserved inputs after the server confirms. The saved template stays available.'),
    el('div',{class:'family-actions'},button('Keep review','outline',()=>{confirmCancel=false;renderState();}),
     action('Confirm cancellation','danger',async()=>{
      confirmCancel=false;
@@ -302,12 +302,12 @@ function openStage(c,anchor,{planned,payload,onBack,resumeId,returnToEditor}={})
    broadcast:'The selected node confirmed the exact transaction.',
    broadcast_refused:'The selected node did not provide an exact verified receipt. Check the outcome on that node.',
    broadcast_pending:'Waiting for verified broadcast from the selected node.',
-   cancelled:'Wallet Server confirmed cancellation. You can load the saved template and prepare a new review.'
+   cancelled:'Wallaby Dashboard confirmed cancellation. You can load the saved template and prepare a new review.'
   }[status];
   const linkMessage={
-   server:'Wallet Server is unreachable. Your transaction review remains open.',
+   server:'Wallaby Dashboard is unreachable. Your transaction review remains open.',
    disconnected:'Signing node disconnected. Your signing progress is still available.',
-   waiting:'Waiting for a ready Wallet Server node. Your signing progress is still available.'
+   waiting:'Waiting for a ready Wallaby Dashboard node. Your signing progress is still available.'
   }[connection];
   const controls=el('div',{class:'builder-next-actions'},
    !terminal(status)?action('Refresh signing status','outline',async()=>take(await workflow('status',{id:review.id}))):null,
@@ -321,7 +321,7 @@ function openStage(c,anchor,{planned,payload,onBack,resumeId,returnToEditor}={})
    state.was_routed&&['prepared','signing'].includes(status)?el('p',{class:'subtle'},'A signing request may have reached a device. Check its outcome on the signing device.'):null,
    state.send_notice?el('p',{role:'status'},state.send_notice):null,
    waitingBroadcast?el('p',{class:'subtle'},
-    'Wallet Server needs a connected mainnet node with Bitcoin Core RPC that can broadcast and return the resulting transaction.'):null,
+    'Wallaby Dashboard needs a connected mainnet node with Bitcoin Core RPC that can broadcast and return the resulting transaction.'):null,
    message?el('p',{role:'status'},message):null,
    state.final_txid?el('p',{},'Verified transaction ID ',el('code',{},state.final_txid)):null].filter(child=>child!=null));
  }

@@ -2,3 +2,4 @@
 e2ff3aecaa57e66d3530884ee693e0fd5898fb0d838f7541fc9a130285fe70d6  wallaby-agent_2.0.0~dev88_amd64.deb
 278a62dc520e306dd0b1268aa6e89e09823a357a2363a5c0329778d02eff22af  wallaby-wallet-desktop_1.0.0~dev45_amd64.deb
 a9598af0908c9c52edcf84e198ad622509a628b1432c0ae12c619194ed9d7e52  wallaby-wallet-desktop_1.0.0~dev46_amd64.deb
+ba1115029067a9dc309d9b38fb897e040d7910787d27fb6b108754b1a54b8391  wallaby-wallet-desktop_1.0.0~dev52_amd64.deb

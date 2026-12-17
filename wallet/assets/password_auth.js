@@ -50,7 +50,7 @@ async function replacePassword(user,password,vault){
   registrationResponse:initial.response,identifiers,keyStretching});
  const login=opaque.client.startLogin({password});
  const reply=await vault('password.prove',{id:initial.id,record:record.registrationRecord,request:login.startLoginRequest});
- if(reply.server_id!==initial.server_id)throw Error('Wallet Server identity changed.');
+ if(reply.server_id!==initial.server_id)throw Error('Wallaby Dashboard identity changed.');
  const proof=opaque.client.finishLogin({password,clientLoginState:login.clientLoginState,
   loginResponse:reply.response,identifiers,keyStretching});
  if(!proof)throw Error('The new password could not be verified.');
@@ -63,7 +63,7 @@ function changePassword(user,vault,post,onDone){
  dialog.className='password-dialog';
  const form=document.createElement('form'),heading=document.createElement('h2'),description=document.createElement('p');
  heading.textContent='Change account password';
- description.textContent='Enter your current password, then enter and confirm a new password. If Wallet Server asks you to sign in again, do that before retrying.';
+ description.textContent='Enter your current password, then enter and confirm a new password. If Wallaby Dashboard asks you to sign in again, do that before retrying.';
  const current=document.createElement('input'),password=document.createElement('input'),again=document.createElement('input'),error=document.createElement('p');
  for(const input of [current,password,again]){input.type='password';input.required=true;input.maxLength=1024;input.autocomplete='new-password';}
  current.autocomplete='current-password';
