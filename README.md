@@ -1,15 +1,13 @@
 > [!CAUTION]
 > **TRANSACTION SIGNING EXPOSES YOUR KEYS TO THE SIGNING ENVIRONMENT.**
-> If you use Wallaby Agent for transaction signing, the Agent handles your wallet passphrase locally and temporarily unlocks Bitcoin Core to request signatures. This gives the locally installed Agent signing authority and puts your wallet keys and funds at risk if the Agent, its dependencies or the computer are compromised. **Independently audit the source code and its dependencies before compiling or using the Agent for transaction signing.** The intended workflow keeps private keys in Core and does not export them to Wallet Server; that does not remove the risk of an unlocked wallet or a compromised signing computer.
+> If you use the Wallet Desktop protected worker for transaction signing, it handles your wallet passphrase locally and temporarily unlocks Bitcoin Core to request signatures. This gives the locally installed worker signing authority and puts your wallet keys and funds at risk if the worker, its dependencies or the computer are compromised. **Independently audit the source code and its dependencies before compiling or using the signing worker.** The intended workflow keeps private keys in Core and does not export them to Wallaby Dashboard; that does not remove the risk of an unlocked wallet or a compromised signing computer.
 
 # Wallaby Wallet Desktop
 
-Wallaby Wallet Desktop includes Wallaby Agent for installations with local Bitcoin Core.
+Wallaby Wallet Desktop includes protected local signing for installations connected to Bitcoin Core.
 
-**No Stable application release has been promoted yet.** The latest Development release is **Wallet Desktop V1 Build 49** for Ubuntu or Kubuntu 26.04 LTS on amd64.
+The current release is **Wallet Desktop V1 Build 52**, on Development, for Ubuntu or Kubuntu 26.04 LTS on amd64.
 
-[Download the .deb](https://github.com/bluesilent9/wallaby-agent/blob/Development/dist/wallaby-wallet-desktop_1.0.0~dev49_amd64.deb) · [Source archive](https://github.com/bluesilent9/wallaby-agent/blob/Development/dist/Wallaby_Wallet_Desktop_V1_Build49_Source.zip) · [SHA-256 checksums](https://github.com/bluesilent9/wallaby-agent/blob/Development/dist/SHA256SUMS-Desktop49.txt)
+[Download Build 52](https://github.com/bluesilent9/wallaby-wallet-desktop/raw/refs/heads/Development/dist/wallaby-wallet-desktop_1.0.0~dev52_amd64.deb) · [Source](https://github.com/bluesilent9/wallaby-wallet-desktop/tree/Development) · [SHA-256](https://github.com/bluesilent9/wallaby-wallet-desktop/blob/Development/dist/SHA256SUMS.txt)
 
-Upgrade [Wallet Server to V1 Build 61](https://github.com/bluesilent9/wallaby-wallet-server/tree/Development) before updating Desktop.
-
-See the [Development README](https://github.com/bluesilent9/wallaby-agent/blob/Development/README.md) for installation and the current release notes, or visit the [Wallaby Wallet landing page](https://bluesilent9.github.io/wallaby-suite/wallet/).
+Use [Wallaby Dashboard Server V1](https://github.com/bluesilent9/wallaby-dashboard-server/releases/tag/V1) for the paired Stable Server. See the [Dashboard installation guide](https://github.com/bluesilent9/wallaby-dashboard-server/blob/Stable/docs/CLEAN_INSTALL.md) or the [Suite Wallet page](https://bluesilent9.github.io/wallaby-suite/wallet/).
