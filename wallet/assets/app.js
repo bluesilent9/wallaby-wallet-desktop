@@ -327,49 +327,50 @@ async function restoreMempoolTracking(){
  }catch{}
 }
 
-let profileBusy=false;
+let profileBusy=false,profileStatus='';
 function resetProfileBrowser(){try{sessionStorage.removeItem('wallaby-session-v1-build1');}catch{}token='';sessionReady=null;location.hash='/admin';location.reload();}
 function confirmProfile(message){return new Promise(resolve=>{let answer=false;const dialog=el('dialog',{class:'wallaby-dialog','aria-labelledby':'profile-confirm-question'},el('h2',{id:'profile-confirm-question'},message),el('div',{class:'family-actions'},button('No','outline',()=>dialog.close()),button('Yes','danger',()=>{answer=true;dialog.close();})));dialog.addEventListener('close',()=>{dialog.remove();resolve(answer);},{once:true});document.body.append(dialog);dialog.showModal();dialog.querySelector('button').focus();});}
-function askBackupPassphrase(creating){
+function askBackupPassphrase(){
  return new Promise(resolve=>{
-  const label=creating?'Set a backup passphrase':'Enter the backup passphrase';
-  const input=el('input',{type:'password',minLength:12,maxLength:256,autocomplete:creating?'new-password':'off',
-   required:true,'aria-label':label});
-  const confirm=creating?el('input',{type:'password',minLength:12,maxLength:256,autocomplete:'new-password',
-   required:true,'aria-label':'Confirm backup passphrase'}):null;
+  const label='Enter the backup passphrase';
+  const input=el('input',{type:'password',minLength:12,maxLength:256,autocomplete:'off',required:true,'aria-label':label});
   const form=el('form',{},el('h2',{},label),el('p',{},
-   creating?'This encrypts the Bitaroo API keys inside profile.7z. Keep the passphrase for restoring those keys.':'This opens the encrypted Bitaroo API keys inside profile.7z.'),
-   field(label,input),confirm?field('Confirm backup passphrase',confirm):null,
+   'This opens the legacy encrypted Bitaroo API keys inside profile.7z.'),
+   field(label,input),
    el('div',{class:'family-actions'},button('Cancel','outline',()=>dialog.close()),el('button',{type:'submit',class:'button primary'},'Continue')));
   const dialog=el('dialog',{class:'wallaby-dialog','aria-label':label},form);
   let answer=null;
-  confirm?.addEventListener('input',()=>confirm.setCustomValidity(''));
-  input.addEventListener('input',()=>confirm?.setCustomValidity(''));
   form.addEventListener('submit',event=>{
    event.preventDefault();
-   if(confirm&&confirm.value!==input.value){confirm.setCustomValidity('The passphrases do not match.');confirm.reportValidity();return;}
    const bytes=new TextEncoder().encode(input.value);
    answer=btoa(String.fromCharCode(...bytes)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
    dialog.close();
   });
-  dialog.addEventListener('close',()=>{input.value='';if(confirm)confirm.value='';dialog.remove();resolve(answer);},{once:true});
+  dialog.addEventListener('close',()=>{input.value='';dialog.remove();resolve(answer);},{once:true});
   document.body.append(dialog);dialog.showModal();input.focus();
  });
 }
-async function profileArchiveRequest(path,options,creating){
+async function loadProfileArchive(path,options){
  try{return await api(path,options);}
  catch(error){if(error.status!==428)throw error;}
- const passphrase=await askBackupPassphrase(creating);
+ const passphrase=await askBackupPassphrase();
  if(passphrase===null)return null;
  return api(path,{...options,headers:{...options.headers,'X-Wallaby-Profile-Passphrase':passphrase}});
 }
+async function saveProfileArchive(){
+ try{return await api('/api/profile/save');}
+ catch(error){
+  if(error.status!==428)throw error;
+  throw Error('This Dashboard requires a backup passphrase for legacy Bitaroo keys. Update Dashboard to V2 Build 1 or later to save without a passphrase.');
+ }
+}
 function administrationView(){
- const state=el('p',{class:'subtle',role:'status'},profileBusy?'Working with the shared wallet server profile…':''),input=el('input',{type:'file',accept:'.7z','aria-label':'Load profile.7z',hidden:true});
- const save=button('Save','primary',async()=>{if(profileBusy)return;profileBusy=true;state.textContent='Compressing the shared profile…';sync();try{const response=await profileArchiveRequest('/api/profile/save',{},true);if(!response){state.textContent='Profile save cancelled.';return;}const blob=await response.blob();const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'profile.7z'});link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);state.textContent='Profile download ready: profile.7z';}catch(error){state.textContent=error.message;}finally{profileBusy=false;if(route()==='admin'&&!state.isConnected)render();else sync();}},'download');
- const load=button('Load','outline',()=>input.click(),'upload'),clear=button('Clear','danger',async()=>{if(profileBusy||!await confirmProfile('Clear the entire shared wallet server profile for every connected browser? Save profile.7z first if you want to keep it. Original files outside the wallet server will not be changed.'))return;profileBusy=true;sync();state.textContent='Clearing the shared profile…';try{await post('/api/profile/clear',{});resetProfileBrowser();}catch(error){state.textContent=error.message;profileBusy=false;sync();}},'refresh');
+ const state=el('p',{class:'subtle',role:'status'},profileStatus),input=el('input',{type:'file',accept:'.7z','aria-label':'Load profile.7z',hidden:true});
+ const save=button('Save','primary',async()=>{if(profileBusy)return;profileBusy=true;profileStatus=state.textContent='Compressing the shared profile…';sync();try{const response=await saveProfileArchive();const blob=await response.blob();const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'profile.7z'});link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);profileStatus=state.textContent='Profile download ready: profile.7z';}catch(error){profileStatus=state.textContent=error.message;}finally{profileBusy=false;if(route()==='admin'&&!state.isConnected)render();else sync();}},'download');
+ const load=button('Load','outline',()=>input.click(),'upload'),clear=button('Clear','danger',async()=>{if(profileBusy||!await confirmProfile('Clear the entire shared Dashboard profile for every connected browser? Save profile.7z first if you want to keep it. Original files outside the Dashboard will not be changed.'))return;profileBusy=true;sync();profileStatus=state.textContent='Clearing the shared profile…';try{await post('/api/profile/clear',{});resetProfileBrowser();}catch(error){profileStatus=state.textContent=error.message;profileBusy=false;sync();}},'refresh');
  function sync(){for(const b of [save,load,clear])b.disabled=profileBusy;}
- input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.name!=='profile.7z'){state.textContent='Select the file named exactly profile.7z.';input.value='';return;}if(file.size>256*1024*1024){state.textContent='Select a profile archive up to 256 MB.';return;}if(!await confirmProfile('Load this profile and replace the shared wallet server data for every connected browser? Save the current profile first if you want to keep it.')){input.value='';return;}profileBusy=true;sync();state.textContent='Validating and loading profile.7z…';try{const response=await profileArchiveRequest('/api/profile/load?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':'application/x-7z-compressed'},body:file},false);if(!response){state.textContent='Profile load cancelled.';profileBusy=false;sync();input.value='';return;}resetProfileBrowser();}catch(error){state.textContent=error.message;profileBusy=false;sync();input.value='';}});
- sync();return el('section',{class:'administration-page'},el('p',{class:'eyebrow'},'SYSTEM'),el('h1',{},'Administration'),el('section',{class:'card profile-management'},el('div',{class:'section-title'},icon('settings'),el('h2',{},'Wallaby Dashboard Profile')),el('p',{class:'intro'},'Load, save or clear the shared family wallet server: users, public descriptors, records, reports, templates and prepared transactions.'),el('div',{class:'family-actions'},load,save,clear),input,state,el('p',{class:'subtle'},'Downloads use the fixed filename profile.7z. If the profile has Bitaroo API keys, saving and restoring those keys requires a backup passphrase.')),WallabyFamily.admin(familyContext()),WallabyDesktop.logDownloads());
+ input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.name!=='profile.7z'){profileStatus=state.textContent='Select the file named exactly profile.7z.';input.value='';return;}if(file.size>256*1024*1024){profileStatus=state.textContent='Select a profile archive up to 256 MB.';return;}if(!await confirmProfile('Load this profile and replace the shared Dashboard data for every connected browser? Save the current profile first if you want to keep it.')){input.value='';return;}profileBusy=true;sync();profileStatus=state.textContent='Validating and loading profile.7z…';try{const response=await loadProfileArchive('/api/profile/load?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':'application/x-7z-compressed'},body:file});if(!response){profileStatus=state.textContent='Profile load cancelled.';profileBusy=false;sync();input.value='';return;}resetProfileBrowser();}catch(error){profileStatus=state.textContent=error.message;profileBusy=false;sync();input.value='';}});
+ sync();return el('section',{class:'administration-page'},el('p',{class:'eyebrow'},'SYSTEM'),el('h1',{},'Administration'),el('section',{class:'card profile-management'},el('div',{class:'section-title'},icon('settings'),el('h2',{},'Wallet Dashboard Profile')),el('p',{class:'intro'},'Load, save or clear the shared family Dashboard profile: users, public descriptors, records, reports, templates and prepared transactions.'),el('div',{class:'family-actions'},load,save,clear),input,state,el('p',{class:'subtle'},'Downloads use the fixed filename profile.7z. Keep it private: the archive includes wallet records and any server-side read-only Bitaroo keys without a backup password.')),WallabyFamily.admin(familyContext()),WallabyDesktop.logDownloads());
 }
 
 function openWalletHistory(w,card){hideTip();WallabyWalletHistory.open({el,btc,api,hideTip,navigate:query=>{setMempoolInput(query);go('fees');void searchBlockchain();}},w,card);}

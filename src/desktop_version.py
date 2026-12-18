@@ -1,7 +1,7 @@
 """Authoritative Desktop package version and derived local display labels."""
 import re
 
-PACKAGE_VERSION = '1.0.0~dev52'
+PACKAGE_VERSION = '1.0.0~dev53'
 _VERSION = re.compile(r'([1-9][0-9]*)\.[0-9]+\.[0-9]+(?:~dev([1-9][0-9]*))?')
 
 

@@ -1,0 +1,1 @@
+64abe9125a85e518ba503e968cb7e077423c521f060aabbb9f9f089b8339f023  wallaby-wallet-desktop_1.0.0~dev53_amd64.deb

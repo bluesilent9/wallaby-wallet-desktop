@@ -332,7 +332,7 @@ class DesktopState:
         c=http.client.HTTPConnection('::1',DASHBOARD_PORT,timeout=timeout)
         headers={'Accept':'application/json','X-Wallaby-Request':'1','X-Wallaby-Application':'wallet-desktop','X-Wallaby-Application-Version':PACKAGE_VERSION,'Content-Type':content_type}
         if profile_passphrase is not None:
-            if base not in ('/api/profile/save','/api/profile/load') or not re.fullmatch('[A-Za-z0-9_-]{1,1400}',profile_passphrase):
+            if base!='/api/profile/load' or not re.fullmatch('[A-Za-z0-9_-]{1,1400}',profile_passphrase):
                 raise ValueError('Invalid profile backup passphrase.')
             headers['X-Wallaby-Profile-Passphrase']=profile_passphrase
         if guest_token:headers['Authorization']='Bearer '+guest_token
@@ -852,7 +852,7 @@ def handler(owner):
             if base.startswith('/api/templates'):
                 return self.reply(404,{'error':'Unsupported desktop template operation.'})
             if base=='/api/logout':return self.reply(200,desktop.logout())
-            if base in ('/api/profile/save','/api/profile/load'):
+            if base=='/api/profile/load':
                 passphrases=self.headers.get_all('X-Wallaby-Profile-Passphrase',[])
                 if len(passphrases)>1 or passphrases and not (authenticated or bootstrap_restore):
                     return self.reply(403,{'error':'Sign in to use a profile backup passphrase.'})
