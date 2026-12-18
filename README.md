@@ -1,4 +1,14 @@
-# Wallaby Wallet Desktop V1 Build 52
+# Wallaby Wallet Desktop V1 Build 53
+
+**Development build for Ubuntu or Kubuntu 26.04 LTS on amd64.**
+
+- Administration now shows **Wallet Dashboard Profile**.
+- With [Wallaby Dashboard Server V2 Build 1](https://github.com/bluesilent9/wallaby-dashboard-server/tree/Development), Save downloads `profile.7z` without a backup password. The archive can include read-only Bitaroo API keys, so keep it private. Existing encrypted backups still load with their original password.
+- If upgrading from Dashboard V1, save a V1-compatible backup using your current Desktop before updating either app. Keep its password if prompted. New V2 backups that contain Bitaroo keys cannot be restored on V1.
+
+[Download the Build 53 DEB](https://raw.githubusercontent.com/bluesilent9/wallaby-wallet-desktop/e8416bad56f36ba73705432d379d76cbbdd498e7/dist/wallaby-wallet-desktop_1.0.0~dev53_amd64.deb) and verify it against the [Build 53 SHA-256 file](https://raw.githubusercontent.com/bluesilent9/wallaby-wallet-desktop/e8416bad56f36ba73705432d379d76cbbdd498e7/dist/SHA256SUMS-Desktop53.txt).
+
+## Previous Development build: V1 Build 52
 
 **Development release for Ubuntu or Kubuntu 26.04 LTS on amd64.**
 
